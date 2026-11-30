@@ -1,9 +1,26 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { MOCK_ACHIEVEMENTS, MOCK_USERS, MOCK_NOTIFICATIONS, MOCK_AI_SUGGESTIONS } from '../data/mockData';
-import { apiFetch, resolveAssetUrl, toFormData } from '../lib/api';
+import { io } from 'socket.io-client';
+import { API_BASE_URL, apiFetch, getToken, resolveAssetUrl, toFormData } from '../lib/api';
 import { useAuth } from './AuthContext';
 
 const AppContext = createContext();
+
+// Database notification -> the shape the bell and drawer draw
+const toUiNotification = (n) => ({
+  id: n.id,
+  type: n.type,
+  title: n.title,
+  message: n.message,
+  link: n.link,
+  read: n.is_read,
+  timestamp: new Date(n.created_at).toLocaleString('en-GB', {
+    timeZone: 'Asia/Dhaka',
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+});
 
 const DEFAULT_BANNER =
   'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1000&q=80';
@@ -43,6 +60,7 @@ const toUiClub = (c) => {
     id: c.id,
     name: c.name,
     title: c.name,
+    code: c.code || '',
     description: c.description || '',
     shortDescription: c.description || '',
     category: c.category || 'General',
@@ -53,6 +71,8 @@ const toUiClub = (c) => {
     members,
     memberCount: members,
     membersCount: members,
+    upcomingEventsCount: Number(c.upcoming_events_count) || 0,
+    presidentName: c.president_name || '',
     advisor: c.advisor_name || '',
     advisorName: c.advisor_name || '',
     advisorEmail: c.advisor_email || '',
@@ -111,10 +131,6 @@ export const AppProvider = ({ children }) => {
   // The real logged-in user (AuthProvider wraps AppProvider in App.jsx)
   const { user } = useAuth();
 
-  // Roles: 'student' | 'leader' | 'admin'  (demo switcher, still used by mock screens)
-  const [currentRoleKey, setCurrentRoleKey] = useState('student');
-  const currentUser = MOCK_USERS[currentRoleKey];
-
   // Real data, loaded from the backend
   const [clubs, setClubs] = useState([]);
   const [clubsLoading, setClubsLoading] = useState(true);
@@ -128,11 +144,39 @@ export const AppProvider = ({ children }) => {
   const userRegistrations = events
     .filter((e) => e.myStatus && e.myStatus !== 'cancelled')
     .map((e) => e.id);
-
-  // Still mock
-  const [achievements, setAchievements] = useState(MOCK_ACHIEVEMENTS);
-  const [notifications, setNotifications] = useState(MOCK_NOTIFICATIONS);
   const [savedClubIds, setSavedClubIds] = useState([]);
+
+  // Real notifications: loaded once from the API, then topped up live by Socket.IO
+  const [notifications, setNotifications] = useState([]);
+
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    apiFetch('/api/notifications')
+      .then((data) => {
+        if (!cancelled) setNotifications(data.notifications.map(toUiNotification));
+      })
+      .catch(() => {
+        // the bell simply stays empty if the backend is unreachable
+      });
+
+    const socket = io(API_BASE_URL, { auth: { token: getToken() } });
+    socket.on('notification:new', (n) => {
+      setNotifications((prev) =>
+        prev.some((x) => x.id === n.id) ? prev : [toUiNotification(n), ...prev]
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      socket.disconnect();
+    };
+  }, [user?.id]);
 
   // Modals & Active Selections
   const [selectedClub, setSelectedClub] = useState(null);
@@ -232,33 +276,23 @@ export const AppProvider = ({ children }) => {
     // Re-read the list so the screen shows exactly what is in the database
     await loadEvents();
 
-    const created = data.event;
-
-    // Notifications are still the local mock list (not a priority yet)
-    setNotifications((prev) => [
-      {
-        id: `notif-${Date.now()}`,
-        title: `New Event: ${created.title}`,
-        message: `${created.organizer?.name || 'A club'} published a new event at ${created.venue}.`,
-        timestamp: 'Just now',
-        read: false,
-        type: 'announcement'
-      },
-      ...prev
-    ]);
+    // Club members get a real notification from the backend (pushed over the socket).
+    return data.event;
   };
 
-  // Mark all notifications read
-  const markNotificationsAsRead = () => {
+  // Mark all notifications read (server first, local list follows)
+  const markNotificationsAsRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    try {
+      await apiFetch('/api/notifications/read-all', { method: 'POST' });
+    } catch {
+      // the local list is already updated; the next reload shows the truth
+    }
   };
 
   return (
     <AppContext.Provider
       value={{
-        currentRoleKey,
-        setCurrentRoleKey,
-        currentUser,
         clubs,
         clubsLoading,
         clubsError,
@@ -267,7 +301,6 @@ export const AppProvider = ({ children }) => {
         eventsLoading,
         eventsError,
         reloadEvents: loadEvents,
-        achievements,
         notifications,
         userRegistrations,
         savedClubIds,
@@ -293,7 +326,6 @@ export const AppProvider = ({ children }) => {
         setSearchQuery,
         selectedCategory,
         setSelectedCategory,
-        aiSuggestions: MOCK_AI_SUGGESTIONS
       }}
     >
       {children}

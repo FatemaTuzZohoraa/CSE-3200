@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useApp } from "../context/AppContext";
 import { apiFetch } from "../lib/api";
+import { UserBriefDashboard } from "./UserBriefDashboard";
 import {
   Compass,
   Building2,
@@ -39,16 +40,23 @@ const PORTAL_ITEMS = [
   { to: "/my-clubs", label: "My Clubs", Icon: Users },
   { to: "/my-event-registrations", label: "My Event Registrations", Icon: Ticket },
   { to: "/my-submissions", label: "My Club Submissions", Icon: FileText },
-  { to: "/create-club", label: "Create a Club", Icon: PlusCircle }
+  { to: "/create-club", label: "Create a Club", Icon: PlusCircle },
+  { to: "/profile", label: "My Profile", Icon: User }
 ];
 
 // Only for presidents of an approved club
 const MANAGE_ITEMS = [
   { to: "/manage-clubs", label: "Manage Clubs", Icon: Crown },
   { to: "/manage-events", label: "Manage Events", Icon: Calendar }
+  // Club Dashboard links are dynamic (per-club) — surfaced on ManageClubsPage
 ];
 
-const ADMIN_ITEMS = [{ to: "/admin/review", label: "Admin Review", Icon: CheckSquare }];
+const ADMIN_ITEMS = [
+  { to: "/admin/review", label: "Admin Review", Icon: CheckSquare },
+  { to: "/admin/clubs", label: "All Clubs", Icon: Building2 },
+  { to: "/admin/users", label: "Users & Roles", Icon: Users },
+  { to: "/dsw/verifications", label: "Achievement Review", Icon: Trophy }
+];
 
 const matches = (pathname, to) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
 
@@ -113,6 +121,7 @@ export const Navbar = () => {
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isPresident, setIsPresident] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
   const isAdmin = user?.role === "admin";
@@ -160,6 +169,7 @@ export const Navbar = () => {
   ];
 
   return (
+    <>
     <header className="sticky top-0 z-40 bg-[#FAF6F0]/90 backdrop-blur-md border-b border-amber-900/10 shadow-sm transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
@@ -222,10 +232,17 @@ export const Navbar = () => {
 
             {user ? (
               <div className="flex items-center space-x-2">
-                <div className="hidden md:flex flex-col text-right">
-                  <span className="text-xs font-bold text-amber-950">{user.name}</span>
+                <button
+                  type="button"
+                  onClick={() => setBriefOpen(true)}
+                  className="flex flex-col text-right px-2.5 py-1 rounded-xl hover:bg-amber-100/70 transition-colors cursor-pointer"
+                  title="Open brief user dashboard"
+                >
+                  <span className="text-xs font-bold text-amber-950 underline decoration-amber-400/70 underline-offset-2">
+                    {user.name}
+                  </span>
                   <span className="text-[10px] font-medium text-fall-700">{roleLabel}</span>
-                </div>
+                </button>
                 <button
                   onClick={logout}
                   className="p-2 rounded-xl bg-amber-100/60 border border-amber-900/10 text-amber-900 hover:bg-fall-500 hover:text-white transition-all text-xs font-bold flex items-center gap-1"
@@ -285,5 +302,13 @@ export const Navbar = () => {
         </nav>
       )}
     </header>
+
+    <UserBriefDashboard
+      user={user}
+      roleLabel={roleLabel}
+      isOpen={briefOpen}
+      onClose={() => setBriefOpen(false)}
+    />
+    </>
   );
 };

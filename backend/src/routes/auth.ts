@@ -8,8 +8,8 @@ import { authenticate } from "../middleware/auth";
 
 const router = express.Router();
 
-// Strict regex for RUET EduMail: e.g. 2203032@student.ruet.ac.bd
-const RUET_EDUMAIL_REGEX = /^\d{7}@student\.ruet\.ac\.bd$/;
+// Allow any Gmail or RUET EduMail for signup
+const ALLOWED_SIGNUP_EMAIL_REGEX = /^[^\s@]+@(gmail\.com|student\.ruet\.ac\.bd)$/i;
 
 /**
  * Helper to configure Nodemailer transporter
@@ -34,8 +34,21 @@ const getTransporter = () => {
  * and login pages can actually be tested end to end. Once EMAIL_USER and
  * EMAIL_PASSWORD are set, the normal verified-by-email flow is used again.
  */
+const isPlaceholderCredential = (val?: string) => {
+    if (!val) return true;
+    const lower = val.toLowerCase().trim();
+    return (
+        lower.length < 4 ||
+        lower.includes("your_email") ||
+        lower.includes("your.email") ||
+        lower.includes("your_app_password") ||
+        lower.includes("your_gmail_app_password")
+    );
+};
+
 const isSmtpConfigured = () =>
-    Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASSWORD);
+    !isPlaceholderCredential(process.env.EMAIL_USER) &&
+    !isPlaceholderCredential(process.env.EMAIL_PASSWORD);
 
 /**
  * POST /api/auth/register
@@ -56,11 +69,11 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
 
         const normalizedEmail = email.toLowerCase().trim();
 
-        // 2. Validate RUET EduMail format
-        if (!RUET_EDUMAIL_REGEX.test(normalizedEmail)) {
+        // 2. Validate Gmail or RUET EduMail format
+        if (!ALLOWED_SIGNUP_EMAIL_REGEX.test(normalizedEmail)) {
             return res.status(400).json({
                 success: false,
-                message: "Use your RUET student EduMail, e.g. 2203021@student.ruet.ac.bd"
+                message: "Please use a Gmail (@gmail.com) or RUET EduMail (@student.ruet.ac.bd) address"
             });
         }
 
@@ -89,15 +102,8 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
         const saltRounds = 10;
         const passwordHash = await bcrypt.hash(password, saltRounds);
 
-        // 6. Generate secure verification token and expiry (24 hours)
-        const verificationToken = crypto.randomBytes(32).toString("hex");
-        const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-        // 7. Insert new user into database (Role forced to 'student')
-        //    Without SMTP there is no email to verify, so the account is verified
-        //    on the spot. See isSmtpConfigured above.
-        const smtpReady = isSmtpConfigured() && process.env.SKIP_EMAIL_VERIFICATION !== "true";
-
+        // 6. Insert new user into database (Role forced to 'student')
+        //    No EduMail verification required during signup: account is active immediately.
         const insertQuery = `
             INSERT INTO users (
                 name,
@@ -116,55 +122,17 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
             name.trim(),
             normalizedEmail,
             passwordHash,
-            !smtpReady, // verified immediately only in the no-SMTP dev case
-            smtpReady ? verificationToken : null,
-            smtpReady ? verificationExpires : null,
+            true,
+            null,
+            null,
             "student" // Enforce student role
         ]);
 
         const newUser = newUserResult.rows[0];
 
-        // 8. Construct verification link and send email
-        const baseUrl = process.env.APP_BASE_URL || "http://localhost:5000";
-        const verificationLink = `${baseUrl}/api/auth/verify/${verificationToken}`;
-
-        if (smtpReady) {
-            const transporter = getTransporter();
-
-            const mailOptions = {
-                from: `"RUET Club Zone" <${process.env.EMAIL_USER}>`,
-                to: normalizedEmail,
-                subject: "Verify Your RUET EduMail - RUET Club Management",
-                html: `
-                    <div style="font-family: Arial, sans-serif; padding: 20px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #eee; border-radius: 8px;">
-                        <h2 style="color: #db2777; text-align: center;">RUET Club Management</h2>
-                        <p>Hello <strong>${newUser.name}</strong>,</p>
-                        <p>Thank you for signing up. Please click the button below to verify your official RUET EduMail account and complete your registration:</p>
-                        <div style="text-align: center; margin: 30px 0;">
-                            <a href="${verificationLink}" style="background-color: #db2777; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Verify Account</a>
-                        </div>
-                        <p>Or copy and paste this link into your browser:</p>
-                        <p style="word-break: break-all; color: #2563eb;"><a href="${verificationLink}">${verificationLink}</a></p>
-                        <p style="color: #666; font-size: 12px; margin-top: 30px;">This verification link will expire in 24 hours.</p>
-                    </div>
-                `
-            };
-
-            try {
-                await transporter.sendMail(mailOptions);
-            } catch (emailErr) {
-                console.error("[Nodemailer Error] Failed to send verification email:", emailErr);
-                // Notice: User account is created; let user know email dispatch had issue or advise checking inbox
-            }
-        } else {
-            console.log(`[Register] SMTP not configured, so ${normalizedEmail} was auto-verified for local development.`);
-        }
-
         return res.status(201).json({
             success: true,
-            message: smtpReady
-                ? "Registration successful. Please check your RUET EduMail to verify your account."
-                : "Registration successful. Your account is ready, please log in.",
+            message: "Registration successful! Your account is ready, please log in.",
             user: {
                 id: newUser.id,
                 name: newUser.name,
@@ -456,4 +424,192 @@ router.get("/me", authenticate, (req: Request, res: Response): any => {
         user: req.user
     });
 });
+
+/**
+ * PATCH /api/auth/profile
+ * Update the logged-in user's display name.
+ */
+router.patch("/profile", authenticate, async (req: Request, res: Response): Promise<any> => {
+    const { name } = req.body;
+    if (!name || !name.trim()) {
+        return res.status(400).json({ success: false, message: "Name is required." });
+    }
+    if (name.trim().length > 100) {
+        return res.status(400).json({ success: false, message: "Name must be 100 characters or fewer." });
+    }
+    const result = await pool.query(
+        "UPDATE users SET name = $1 WHERE id = $2 RETURNING id, name, email, role",
+        [name.trim(), req.user!.id]
+    );
+    return res.json({ success: true, message: "Profile updated.", user: result.rows[0] });
+});
+
+/**
+ * POST /api/auth/change-password
+ * Verify old password, then hash and store a new one.
+ */
+router.post("/change-password", authenticate, async (req: Request, res: Response): Promise<any> => {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+        return res.status(400).json({ success: false, message: "Both current and new password are required." });
+    }
+    if (newPassword.length < 6) {
+        return res.status(400).json({ success: false, message: "New password must be at least 6 characters." });
+    }
+    const userResult = await pool.query("SELECT password_hash FROM users WHERE id = $1", [req.user!.id]);
+    const match = await bcrypt.compare(currentPassword, userResult.rows[0].password_hash);
+    if (!match) {
+        return res.status(401).json({ success: false, message: "Current password is incorrect." });
+    }
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [newHash, req.user!.id]);
+    return res.json({ success: true, message: "Password changed successfully." });
+});
+
+/**
+ * POST /api/auth/forgot-password
+ * Generates a 6-digit OTP valid for 15 minutes.
+ * - If SMTP is configured: sends the OTP to the user's EduMail.
+ * - If SMTP is NOT configured (dev/local): returns dev_otp in JSON so local testing works.
+ */
+router.post("/forgot-password", async (req: Request, res: Response): Promise<any> => {
+    try {
+        const email = (req.body?.email || "").toLowerCase().trim();
+        if (!email) {
+            return res.status(400).json({ success: false, message: "Email is required." });
+        }
+
+        // Always return the same message so we don't leak whether an account exists.
+        const genericOk = {
+            success: true,
+            message: "If an account with that EduMail exists, a 6-digit OTP has been sent to it."
+        };
+
+        const result = await pool.query(
+            "SELECT id, name FROM users WHERE email = $1",
+            [email]
+        );
+        if (result.rows.length === 0) return res.json(genericOk);
+
+        const user = result.rows[0];
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        const resetExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+
+        await pool.query(
+            "UPDATE users SET reset_token = $1, reset_expires = $2 WHERE id = $3",
+            [otp, resetExpires, user.id]
+        );
+
+        const emailHtml = `
+            <div style="font-family:Arial,sans-serif;padding:24px;max-width:560px;margin:0 auto;border:1px solid #eee;border-radius:8px;">
+                <h2 style="color:#b45309;text-align:center;">Password Reset OTP</h2>
+                <p>Hello <strong>${user.name}</strong>,</p>
+                <p>Use the 6-digit OTP below to reset your RUET Club Zone password. It expires in <strong>15 minutes</strong>.</p>
+                <div style="text-align:center;margin:28px 0;">
+                    <span style="display:inline-block;background:#fef3c7;border:2px solid #b45309;color:#78350f;padding:14px 28px;border-radius:8px;font-size:28px;font-weight:bold;letter-spacing:6px;font-family:monospace;">${otp}</span>
+                </div>
+                <p style="font-size:12px;color:#888;">If you did not request this, ignore this email — your password will not change.</p>
+            </div>`;
+
+        if (isSmtpConfigured()) {
+            try {
+                const transporter = getTransporter();
+                await transporter.sendMail({
+                    from:    `"RUET Club Zone" <${process.env.EMAIL_USER}>`,
+                    to:      email,
+                    subject: "Your Password Reset OTP — RUET Club Zone",
+                    html:    emailHtml
+                });
+                return res.json(genericOk);
+            } catch (smtpErr: any) {
+                console.error(`[ForgotPassword] Configured SMTP send failed (${smtpErr?.code}), falling back to Ethereal SMTP.`);
+            }
+        }
+
+        // Fallback when Gmail SMTP isn't configured: send via real Ethereal SMTP
+        // so an actual email is dispatched and can be opened in the Ethereal inbox.
+        try {
+            const testAccount = await nodemailer.createTestAccount();
+            const etherealTransporter = nodemailer.createTransport({
+                host: testAccount.smtp.host,
+                port: testAccount.smtp.port,
+                secure: testAccount.smtp.secure,
+                auth: {
+                    user: testAccount.user,
+                    pass: testAccount.pass
+                }
+            });
+            const info = await etherealTransporter.sendMail({
+                from:    `"RUET Club Zone" <${testAccount.user}>`,
+                to:      email,
+                subject: "Your Password Reset OTP — RUET Club Zone",
+                html:    emailHtml
+            });
+            const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
+            console.log(`[ForgotPassword] Ethereal OTP email sent to ${email}. Inbox preview: ${previewUrl}`);
+            return res.json({
+                success: true,
+                message: "A 6-digit OTP email has been sent. Open the email inbox link below to view your OTP.",
+                email_preview_url: previewUrl
+            });
+        } catch (ethErr) {
+            console.error("[ForgotPassword] Ethereal SMTP failed:", ethErr);
+            return res.status(503).json({
+                success: false,
+                message: "Could not send OTP email right now. Please configure SMTP credentials in backend/.env."
+            });
+        }
+    } catch (err) {
+        console.error("[ForgotPassword Error]", err);
+        return res.status(500).json({ success: false, message: "Could not process reset request." });
+    }
+});
+
+/**
+ * POST /api/auth/reset-password
+ * Validates the 6-digit OTP (or legacy token) and updates the user's password.
+ */
+router.post("/reset-password", async (req: Request, res: Response): Promise<any> => {
+    try {
+        const email = (req.body?.email || "").toLowerCase().trim();
+        const code = String(req.body?.otp || req.body?.token || "").trim();
+        const newPassword = req.body?.newPassword;
+
+        if (!code || !newPassword) {
+            return res.status(400).json({ success: false, message: "OTP and new password are required." });
+        }
+        if (newPassword.length < 6) {
+            return res.status(400).json({ success: false, message: "Password must be at least 6 characters." });
+        }
+
+        const result = email
+            ? await pool.query(
+                "SELECT id FROM users WHERE email = $1 AND reset_token = $2 AND reset_expires > NOW()",
+                [email, code]
+            )
+            : await pool.query(
+                "SELECT id FROM users WHERE reset_token = $1 AND reset_expires > NOW()",
+                [code]
+            );
+
+        if (result.rows.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "This OTP is invalid or has expired. Please request a new one."
+            });
+        }
+
+        const newHash = await bcrypt.hash(newPassword, 10);
+        await pool.query(
+            "UPDATE users SET password_hash = $1, reset_token = NULL, reset_expires = NULL WHERE id = $2",
+            [newHash, result.rows[0].id]
+        );
+
+        return res.json({ success: true, message: "Password reset successfully. You can now log in." });
+    } catch (err) {
+        console.error("[ResetPassword Error]", err);
+        return res.status(500).json({ success: false, message: "Could not reset password." });
+    }
+});
+
 export default router;

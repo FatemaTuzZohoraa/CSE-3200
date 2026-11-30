@@ -3,6 +3,7 @@ import pool from "../db";
 import { authenticate } from "../middleware/auth";
 import { requireEventManager } from "../middleware/clubAuth";
 import { posterUploadMiddleware, savePoster, removePoster } from "../storage/posterStorage";
+import { notify, notifyClubMembers, notifyRegistrant } from "../realtime";
 
 const router = express.Router();
 
@@ -297,6 +298,14 @@ router.post("/", authenticate, posterUploadMiddleware, async (req: Request, res:
         // The event is saved. From here on the poster must NOT be deleted, even if reading it back fails.
         posterUrl = null;
 
+        // Tell the club's members (not awaited: a slow notification must not slow the response)
+        void notifyClubMembers(clubId, {
+            type: "club_event",
+            title: `New event: ${title}`,
+            message: `${venue} • ${startAt!.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })}`,
+            link: "/events"
+        });
+
         const created = await loadEvent(pool, eventId, userId);
 
         return res.status(201).json({
@@ -535,6 +544,20 @@ router.post("/:id/register", authenticate, async (req: Request, res: Response): 
         }
 
         await client.query("COMMIT");
+
+        void notifyRegistrant(registrationId, fee > 0
+            ? {
+                type: "registration_confirmed",
+                title: "Payment submitted",
+                message: (t) => `Your payment for "${t}" is waiting for the organizer to verify.`,
+                link: "/my-event-registrations"
+            }
+            : {
+                type: "registration_confirmed",
+                title: "You're registered",
+                message: (t) => `Your registration for "${t}" is confirmed.`,
+                link: "/my-event-registrations"
+            });
 
         return res.status(201).json({
             success: true,
@@ -879,7 +902,7 @@ router.get("/:id/registrations", authenticate, requireEventManager, async (req: 
         }
 
         const result = await pool.query(
-            `SELECT r.id, r.status, r.registered_at,
+            `SELECT r.id, r.status, r.registered_at, r.attended_at,
                     u.id AS user_id, u.name, u.email,
                     p.method AS payment_method, p.amount::float8 AS payment_amount,
                     p.status AS payment_status, p.transaction_id, p.review_note
@@ -956,6 +979,13 @@ router.post(
 
             await client.query("COMMIT");
 
+            void notifyRegistrant(regId, {
+                type: "payment_confirmed",
+                title: "Payment confirmed",
+                message: (t) => `Your payment for "${t}" was verified. You are registered.`,
+                link: "/my-event-registrations"
+            });
+
             return res.json({ success: true, message: "Payment confirmed. The student is registered." });
 
         } catch (error) {
@@ -1020,6 +1050,13 @@ router.post(
             // The registration stays pending_payment, so the student can resubmit.
             await client.query("COMMIT");
 
+            void notifyRegistrant(regId, {
+                type: "payment_rejected",
+                title: "Payment rejected",
+                message: (t) => `Your payment for "${t}" was rejected: ${comment}`,
+                link: "/my-event-registrations"
+            });
+
             return res.json({ success: true, message: "Payment rejected. The student can see your reason and try again." });
 
         } catch (error) {
@@ -1031,5 +1068,229 @@ router.post(
         }
     }
 );
+
+/**
+ * POST /api/events/:id/registrations/:regId/attendance
+ * Body: { attended: true | false }. The president marks a confirmed student as
+ * present (or undoes it). Only 'registered' <-> 'attended' is allowed, so a
+ * student with an unpaid or cancelled registration can never be checked in.
+ */
+router.post(
+    "/:id/registrations/:regId/attendance",
+    authenticate,
+    requireEventManager,
+    async (req: Request, res: Response): Promise<any> => {
+        try {
+            const eventId = Number(req.params.id);
+            const regId = Number(req.params.regId);
+
+            if (!Number.isInteger(regId)) {
+                return res.status(400).json({ success: false, message: "Invalid registration id" });
+            }
+            if (typeof req.body?.attended !== "boolean") {
+                return res.status(400).json({ success: false, message: "Send { attended: true } or { attended: false }." });
+            }
+
+            const attended: boolean = req.body.attended;
+
+            const event = await pool.query("SELECT status, start_at FROM events WHERE id = $1", [eventId]);
+            if (event.rows[0].status === "cancelled") {
+                return res.status(409).json({ success: false, message: "This event was cancelled." });
+            }
+            if (attended && new Date(event.rows[0].start_at).getTime() > Date.now()) {
+                return res.status(409).json({ success: false, message: "The event has not started yet." });
+            }
+
+            const from = attended ? "registered" : "attended";
+            const to = attended ? "attended" : "registered";
+
+            const result = await pool.query(
+                `UPDATE event_registrations
+                 SET status = $1::text,
+                     attended_at = CASE WHEN $1::text = 'attended' THEN NOW() ELSE NULL END,
+                     checked_in_by = CASE WHEN $1::text = 'attended' THEN $4::bigint ELSE NULL END
+                 WHERE id = $2 AND event_id = $3 AND status = $5::text
+                 RETURNING id, status, attended_at`,
+                [to, regId, eventId, req.user!.id, from]
+            );
+
+            if (result.rows.length === 0) {
+                return res.status(409).json({
+                    success: false,
+                    message: attended
+                        ? "Only confirmed (registered) students can be marked present."
+                        : "This student is not marked as present."
+                });
+            }
+
+            if (attended) {
+                void notifyRegistrant(regId, {
+                    type: "registration_confirmed",
+                    title: "Attendance Recorded! 🎉",
+                    message: (t) => `Your attendance at "${t}" was recorded by the organizer.`,
+                    link: "/my-event-registrations"
+                });
+            }
+
+            return res.json({
+                success: true,
+                message: attended ? "Marked as present." : "Attendance undone.",
+                registration: result.rows[0]
+            });
+        } catch (error) {
+            console.error("[Attendance Error]", error);
+            return res.status(500).json({ success: false, message: "Could not update attendance. Please try again." });
+        }
+    }
+);
+
+/**
+ * POST /api/events/:id/attendance/quick-checkin
+ * Body: { code: string }
+ * Supports checking in by:
+ *   - QR code scan payload: "RUET:EVENT:<eventId>:REG:<regId>:..."
+ *   - Direct Registration ID: e.g. "42"
+ *   - Student roll or EduMail: e.g. "2203032" or "2203032@student.ruet.ac.bd"
+ */
+router.post(
+    "/:id/attendance/quick-checkin",
+    authenticate,
+    requireEventManager,
+    async (req: Request, res: Response): Promise<any> => {
+        try {
+            const eventId = Number(req.params.id);
+            const rawCode = cleanText(req.body?.code);
+
+            if (!rawCode) {
+                return res.status(400).json({ success: false, message: "Ticket code, student roll, or registration ID is required." });
+            }
+
+            const event = await pool.query("SELECT title, status, start_at FROM events WHERE id = $1", [eventId]);
+            if (event.rows[0].status === "cancelled") {
+                return res.status(409).json({ success: false, message: "This event was cancelled." });
+            }
+            if (new Date(event.rows[0].start_at).getTime() > Date.now()) {
+                return res.status(409).json({ success: false, message: "The event has not started yet." });
+            }
+
+            // 1. Try to extract regId from QR format: RUET:EVENT:X:REG:Y:...
+            let parsedRegId: number | null = null;
+            const qrMatch = rawCode.match(/^RUET:EVENT:(\d+):REG:(\d+)/i);
+            if (qrMatch) {
+                if (Number(qrMatch[1]) !== eventId) {
+                    return res.status(400).json({ success: false, message: `This ticket belongs to a different event (Event #${qrMatch[1]}).` });
+                }
+                parsedRegId = Number(qrMatch[2]);
+            } else if (/^\d+$/.test(rawCode) && Number(rawCode) < 100000) {
+                // If small number, check if it directly matches a registration ID
+                parsedRegId = Number(rawCode);
+            }
+
+            // 2. Query matching registration
+            let regQuery;
+            if (parsedRegId !== null) {
+                regQuery = await pool.query(
+                    `SELECT r.id, r.status, r.attended_at, u.id AS user_id, u.name, u.email
+                     FROM event_registrations r
+                     JOIN users u ON u.id = r.user_id
+                     WHERE r.event_id = $1 AND r.id = $2`,
+                    [eventId, parsedRegId]
+                );
+            }
+
+            if (!regQuery || regQuery.rows.length === 0) {
+                // Try searching by student roll / email prefix
+                const cleanRoll = rawCode.replace(/@student\.ruet\.ac\.bd$/i, "").trim().toLowerCase();
+                regQuery = await pool.query(
+                    `SELECT r.id, r.status, r.attended_at, u.id AS user_id, u.name, u.email
+                     FROM event_registrations r
+                     JOIN users u ON u.id = r.user_id
+                     WHERE r.event_id = $1 AND (LOWER(u.email) = $2 OR LOWER(u.email) LIKE $3)
+                     ORDER BY r.id DESC LIMIT 1`,
+                    [eventId, `${cleanRoll}@student.ruet.ac.bd`, `${cleanRoll}%`]
+                );
+            }
+
+            if (regQuery.rows.length === 0) {
+                return res.status(404).json({
+                    success: false,
+                    message: `No registration found for "${rawCode}" in this event.`
+                });
+            }
+
+            const reg = regQuery.rows[0];
+
+            if (reg.status === "attended") {
+                return res.json({
+                    success: true,
+                    already_attended: true,
+                    message: `${reg.name} (${reg.email.split("@")[0]}) was ALREADY marked present.`,
+                    registration: reg
+                });
+            }
+
+            if (reg.status === "pending_payment") {
+                return res.status(409).json({
+                    success: false,
+                    message: `Cannot check in: Payment for ${reg.name} is still pending verification.`
+                });
+            }
+
+            if (reg.status === "cancelled") {
+                return res.status(409).json({
+                    success: false,
+                    message: `Registration for ${reg.name} was cancelled.`
+                });
+            }
+
+            // Mark attended
+            const updateResult = await pool.query(
+                `UPDATE event_registrations
+                 SET status = 'attended', attended_at = NOW(), checked_in_by = $1
+                 WHERE id = $2 RETURNING id, status, attended_at`,
+                [req.user!.id, reg.id]
+            );
+
+            void notifyRegistrant(reg.id, {
+                type: "registration_confirmed",
+                title: "Attendance Recorded! 🎉",
+                message: (t) => `Your attendance at "${t}" was recorded by the organizer.`,
+                link: "/my-event-registrations"
+            });
+
+            return res.json({
+                success: true,
+                checked_in: true,
+                message: `Successfully checked in ${reg.name} (Roll: ${reg.email.split("@")[0]})!`,
+                registration: { ...reg, ...updateResult.rows[0] }
+            });
+        } catch (error) {
+            console.error("[Quick Check-In Error]", error);
+            return res.status(500).json({ success: false, message: "Check-in failed. Please try again." });
+        }
+    }
+);
+
+/** GET /api/events/:id/attendance  ->  summary counts for the event. */
+router.get("/:id/attendance", authenticate, requireEventManager, async (req: Request, res: Response): Promise<any> => {
+    try {
+        const result = await pool.query(
+            `SELECT COUNT(*) FILTER (WHERE status = 'attended')::int AS attended,
+                    COUNT(*) FILTER (WHERE status IN ('registered', 'attended'))::int AS confirmed
+             FROM event_registrations WHERE event_id = $1`,
+            [Number(req.params.id)]
+        );
+        const { attended, confirmed } = result.rows[0];
+        return res.json({
+            success: true,
+            attended,
+            confirmed,
+            rate: confirmed === 0 ? 0 : Math.round((attended / confirmed) * 100)
+        });
+    } catch (error) {
+        console.error("[Attendance Summary Error]", error);
+        return res.status(500).json({ success: false, message: "Could not load attendance. Please try again." });
+    }
+});
 
 export default router;

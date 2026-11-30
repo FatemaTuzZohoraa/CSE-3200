@@ -179,14 +179,6 @@ export const CreateClubPage = () => {
             </div>
           </div>
 
-          <div className="flex items-start space-x-2 p-3 bg-amber-50/60 border border-amber-200/80 rounded-xl text-stone-600">
-            <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" />
-            <span>
-              Known limitation: the logo can only be set by the person creating the club.
-              Other club leaders cannot change it yet.
-            </span>
-          </div>
-
           <div className="p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 flex items-start space-x-2">
             <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" />
             <span>

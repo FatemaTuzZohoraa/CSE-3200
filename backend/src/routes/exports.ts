@@ -1,4 +1,5 @@
 import express, { Request, Response } from "express";
+import PDFDocument from "pdfkit";
 import pool from "../db";
 import { authenticate } from "../middleware/auth";
 import { requireEventManager, requireClubPresident } from "../middleware/clubAuth";
@@ -120,5 +121,204 @@ router.get("/clubs/:id/members/export", authenticate, requireClubPresident,
         }
     }
 );
+
+/**
+ * GET /api/events/:id/certificate
+ * Downloads an official PDF Certificate of Participation for a student who
+ * attended the event (status = 'attended').
+ */
+router.get("/events/:id/certificate", authenticate, async (req: Request, res: Response): Promise<any> => {
+    try {
+        const eventId = Number(req.params.id);
+        if (!Number.isInteger(eventId)) {
+            return res.status(400).json({ success: false, message: "Invalid event id." });
+        }
+
+        const result = await pool.query(
+            `SELECT r.id AS reg_id, r.status, r.attended_at,
+                    u.name AS student_name, u.email AS student_email,
+                    e.title AS event_title, e.venue, e.start_at,
+                    c.name AS club_name, c.advisor_name,
+                    (SELECT pu.name FROM club_leaderships cl
+                     JOIN users pu ON pu.id = cl.user_id
+                     WHERE cl.club_id = c.id AND cl.ended_at IS NULL LIMIT 1) AS president_name
+             FROM event_registrations r
+             JOIN users u ON u.id = r.user_id
+             JOIN events e ON e.id = r.event_id
+             LEFT JOIN event_clubs ec ON ec.event_id = e.id AND ec.is_primary
+             LEFT JOIN clubs c ON c.id = ec.club_id
+             WHERE r.event_id = $1 AND r.user_id = $2`,
+            [eventId, req.user!.id]
+        );
+
+        if (result.rows.length === 0 || result.rows[0].status !== "attended") {
+            return res.status(403).json({
+                success: false,
+                message: "Certificates are only available after your attendance at the event has been confirmed."
+            });
+        }
+
+        const row = result.rows[0];
+        const roll = String(row.student_email || "").split("@")[0];
+        const certCode = `RUET-CERT-${eventId}-${row.reg_id}`;
+        const dateLabel = formatDhaka(row.start_at).split(",")[0];
+
+        const doc = new PDFDocument({ size: "A4", layout: "landscape", margin: 40 });
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${certCode}.pdf"`);
+        doc.pipe(res);
+
+        const w = doc.page.width;
+        const h = doc.page.height;
+
+        // Soft parchment background
+        doc.rect(0, 0, w, h).fill("#FAF5EF");
+
+        // Double decorative border
+        doc.lineWidth(3).strokeColor("#78350f").rect(24, 24, w - 48, h - 48).stroke();
+        doc.lineWidth(1).strokeColor("#d97706").rect(32, 32, w - 64, h - 64).stroke();
+
+        // Top institution header
+        doc.fillColor("#78350f").font("Helvetica-Bold").fontSize(14)
+            .text("RAJSHAHI UNIVERSITY OF ENGINEERING & TECHNOLOGY (RUET)", 0, 62, { align: "center" });
+        doc.fillColor("#b45309").font("Helvetica").fontSize(10)
+            .text("OFFICE OF THE DIRECTOR OF STUDENT WELFARE (DSW)  •  RUET CLUB ZONE", 0, 82, { align: "center" });
+
+        doc.moveDown(1.2);
+        doc.fillColor("#451a03").font("Helvetica-Bold").fontSize(13)
+            .text((row.club_name || "RUET Student Society").toUpperCase(), { align: "center" });
+
+        // Main title
+        doc.moveDown(0.8);
+        doc.fillColor("#92400e").font("Helvetica-Bold").fontSize(28)
+            .text("CERTIFICATE OF PARTICIPATION", { align: "center" });
+
+        // Subtitle & Student Name
+        doc.moveDown(0.8);
+        doc.fillColor("#57534e").font("Helvetica").fontSize(12)
+            .text("This is proudly presented to", { align: "center" });
+
+        doc.moveDown(0.5);
+        doc.fillColor("#1c1917").font("Helvetica-Bold").fontSize(24)
+            .text(row.student_name, { align: "center" });
+        doc.fillColor("#78350f").font("Helvetica").fontSize(11)
+            .text(`Roll / Student ID: ${roll}   (${row.student_email})`, { align: "center" });
+
+        // Event description
+        doc.moveDown(0.9);
+        doc.fillColor("#44403c").font("Helvetica").fontSize(12)
+            .text("for actively participating in and attending the official event", { align: "center" });
+
+        doc.moveDown(0.4);
+        doc.fillColor("#92400e").font("Helvetica-Bold").fontSize(18)
+            .text(`"${row.event_title}"`, { align: "center" });
+
+        doc.moveDown(0.4);
+        doc.fillColor("#57534e").font("Helvetica").fontSize(11)
+            .text(`Held at ${row.venue} on ${dateLabel}`, { align: "center" });
+
+        // Signatures row
+        const sigY = h - 125;
+        const colW = 200;
+        const leftX = 70;
+        const midX = (w - colW) / 2;
+        const rightX = w - 70 - colW;
+
+        doc.lineWidth(1).strokeColor("#a8a29e");
+        doc.moveTo(leftX, sigY).lineTo(leftX + colW, sigY).stroke();
+        doc.moveTo(midX, sigY).lineTo(midX + colW, sigY).stroke();
+        doc.moveTo(rightX, sigY).lineTo(rightX + colW, sigY).stroke();
+
+        doc.fillColor("#1c1917").font("Helvetica-Bold").fontSize(10);
+        doc.text(row.president_name || "Club President", leftX, sigY + 6, { width: colW, align: "center" });
+        doc.text(row.advisor_name || "Faculty Advisor", midX, sigY + 6, { width: colW, align: "center" });
+        doc.text("Director of Student Welfare", rightX, sigY + 6, { width: colW, align: "center" });
+
+        doc.fillColor("#78716c").font("Helvetica").fontSize(9);
+        doc.text(`President, ${row.club_name || "Hosting Club"}`, leftX, sigY + 20, { width: colW, align: "center" });
+        doc.text("Faculty Advisor", midX, sigY + 20, { width: colW, align: "center" });
+        doc.text("DSW Office, RUET", rightX, sigY + 20, { width: colW, align: "center" });
+
+        // Verification footer
+        doc.fillColor("#78350f").font("Helvetica-Bold").fontSize(9)
+            .text(
+                `Verification Code: ${certCode}   |   Verified Attendance: ${formatDhaka(row.attended_at || row.start_at)}`,
+                0,
+                h - 52,
+                { align: "center" }
+            );
+
+        doc.end();
+    } catch (error) {
+        console.error("[Certificate Export Error]", error);
+        return res.status(500).json({ success: false, message: "Could not generate the certificate." });
+    }
+});
+
+/**
+ * GET /api/certificates/verify/:code
+ * Public endpoint to verify a participation certificate code (e.g. RUET-CERT-1-12).
+ */
+router.get("/certificates/verify/:code", async (req: Request, res: Response): Promise<any> => {
+    try {
+        const raw = String(req.params.code || "").trim().toUpperCase();
+        const m = raw.match(/^(?:RUET-CERT-)?(\d+)-(\d+)$/) || raw.match(/^(\d+)$/);
+
+        if (!m) {
+            return res.status(400).json({
+                success: false,
+                valid: false,
+                message: "Enter a valid certificate code, such as RUET-CERT-1-12."
+            });
+        }
+
+        const hasEvent = m.length === 3;
+        const eventId = hasEvent ? Number(m[1]) : null;
+        const regId = Number(hasEvent ? m[2] : m[1]);
+
+        const result = await pool.query(
+            `SELECT r.id AS reg_id, r.event_id, r.status, r.attended_at,
+                    u.name AS student_name, u.email AS student_email,
+                    e.title AS event_title, e.venue, e.start_at,
+                    c.name AS club_name, c.advisor_name
+             FROM event_registrations r
+             JOIN users u ON u.id = r.user_id
+             JOIN events e ON e.id = r.event_id
+             LEFT JOIN event_clubs ec ON ec.event_id = e.id AND ec.is_primary
+             LEFT JOIN clubs c ON c.id = ec.club_id
+             WHERE r.id = $1 AND ($2::bigint IS NULL OR r.event_id = $2) AND r.status = 'attended'`,
+            [regId, eventId]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                valid: false,
+                message: "No verified attendance certificate matches that code."
+            });
+        }
+
+        const row = result.rows[0];
+        return res.json({
+            success: true,
+            valid: true,
+            certificate: {
+                code: `RUET-CERT-${row.event_id}-${row.reg_id}`,
+                student_name: row.student_name,
+                student_roll: String(row.student_email || "").split("@")[0],
+                student_email: row.student_email,
+                event_title: row.event_title,
+                club_name: row.club_name,
+                advisor_name: row.advisor_name,
+                venue: row.venue,
+                event_date: row.start_at,
+                attended_at: row.attended_at
+            }
+        });
+    } catch (error) {
+        console.error("[Verify Certificate Error]", error);
+        return res.status(500).json({ success: false, valid: false, message: "Could not verify certificate." });
+    }
+});
 
 export default router;

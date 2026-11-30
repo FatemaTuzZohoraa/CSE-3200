@@ -1,16 +1,33 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
-import { X, Bell, CheckCheck, Ticket, Megaphone, UserPlus } from 'lucide-react';
+import { apiFetch } from '../lib/api';
+import { X, Bell, CheckCheck, Ticket, Megaphone, UserPlus, CreditCard, ShieldCheck, Trophy } from 'lucide-react';
 
 export const NotificationDrawer = () => {
   const { notifications, isNotificationDrawerOpen, setIsNotificationDrawerOpen, markNotificationsAsRead } = useApp();
+  const navigate = useNavigate();
 
   if (!isNotificationDrawerOpen) return null;
 
+  const openNotification = (n) => {
+    if (!n.read) apiFetch(`/api/notifications/${n.id}/read`, { method: 'PATCH' }).catch(() => {});
+    if (n.link) {
+      setIsNotificationDrawerOpen(false);
+      navigate(n.link);
+    }
+  };
+
   const notifIcons = {
-    event: <Ticket className="w-4 h-4 text-cyan-600" />,
+    club_event: <Ticket className="w-4 h-4 text-cyan-600" />,
+    registration_confirmed: <Ticket className="w-4 h-4 text-emerald-600" />,
+    payment_confirmed: <CreditCard className="w-4 h-4 text-emerald-600" />,
+    payment_rejected: <CreditCard className="w-4 h-4 text-orange-600" />,
+    club_review: <ShieldCheck className="w-4 h-4 text-amber-600" />,
+    club_deletion: <ShieldCheck className="w-4 h-4 text-red-600" />,
+    membership_decision: <UserPlus className="w-4 h-4 text-rose-600" />,
     announcement: <Megaphone className="w-4 h-4 text-amber-600" />,
-    recruitment: <UserPlus className="w-4 h-4 text-rose-600" />
+    achievement_review: <Trophy className="w-4 h-4 text-amber-600" />
   };
 
   return (
@@ -44,10 +61,15 @@ export const NotificationDrawer = () => {
             </button>
           </div>
 
+          {notifications.length === 0 && (
+            <p className="text-center text-xs text-slate-400 py-8">No notifications yet.</p>
+          )}
+
           {notifications.map((n) => (
             <div
               key={n.id}
-              className={`p-3 rounded-xl border text-xs space-y-1 transition-all ${
+              onClick={() => openNotification(n)}
+              className={`p-3 rounded-xl border text-xs space-y-1 transition-all ${n.link ? 'cursor-pointer hover:border-cyan-400' : ''} ${
                 n.read ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-cyan-50/60 border-cyan-200 text-slate-800'
               }`}
             >

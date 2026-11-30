@@ -1,7 +1,9 @@
 import express, { Request, Response } from "express";
 import pool from "../db";
 import { authenticate } from "../middleware/auth";
+import { requireClubPresident } from "../middleware/clubAuth";
 import { logoUploadMiddleware, saveLogo, discardUpload, removeLogo } from "../storage/logoStorage";
+import { notifyMany } from "../realtime";
 
 const router = express.Router();
 
@@ -174,6 +176,25 @@ router.post("/", authenticate, logoUploadMiddleware, async (req: Request, res: R
 });
 
 /**
+ * GET /api/clubs/stats
+ * Public summary counters for the hero banner.
+ */
+router.get("/stats", async (_req: Request, res: Response): Promise<any> => {
+    try {
+        const result = await pool.query(
+            `SELECT (SELECT COUNT(*)::int FROM clubs WHERE status = 'approved') AS clubs,
+                    (SELECT COUNT(*)::int FROM club_members WHERE left_at IS NULL) AS members,
+                    (SELECT COUNT(*)::int FROM events WHERE status <> 'cancelled') AS events,
+                    (SELECT COUNT(*)::int FROM achievements) AS achievements`
+        );
+        return res.json({ success: true, stats: result.rows[0] });
+    } catch (error) {
+        console.error("[Club Stats Error]", error);
+        return res.status(500).json({ success: false, message: "Could not load stats." });
+    }
+});
+
+/**
  * GET /api/clubs
  * Public listing. Shows approved clubs only.
  *
@@ -201,8 +222,14 @@ router.get("/", async (req: Request, res: Response): Promise<any> => {
         const result = await pool.query(
             `SELECT c.id, c.name, c.description, c.category, c.logo_url,
                     c.advisor_name, c.advisor_email, c.advisor_department, c.created_at,
-                    (SELECT COUNT(*) FROM club_members m
-                      WHERE m.club_id = c.id AND m.left_at IS NULL) AS members_count
+                    (SELECT COUNT(*)::int FROM club_members m
+                      WHERE m.club_id = c.id AND m.left_at IS NULL) AS members_count,
+                    (SELECT COUNT(*)::int FROM events e
+                      JOIN event_clubs ec ON ec.event_id = e.id
+                      WHERE ec.club_id = c.id AND e.status = 'published' AND e.end_at >= NOW()) AS upcoming_events_count,
+                    (SELECT u.name FROM club_leaderships l
+                      JOIN users u ON u.id = l.user_id
+                      WHERE l.club_id = c.id AND l.ended_at IS NULL LIMIT 1) AS president_name
              FROM clubs c
              WHERE ${conditions.join(" AND ")}
              ORDER BY c.created_at DESC`,
@@ -226,26 +253,24 @@ router.get("/", async (req: Request, res: Response): Promise<any> => {
 
 /**
  * GET /api/clubs/mine
- * The logged-in user's own club submissions, newest first.
- *
- * "Submitted" means the user is the person who filled in the create-club form.
- * That is stored as the earliest 'submitted'/'resubmitted' row in
- * club_status_history, so it is read from there rather than guessed from
- * club_members (a member can also join an existing club and is not its creator).
- *
- * There is no user id in this URL on purpose. It always uses req.user.id, so a
- * student cannot read someone else's submissions by editing the request.
+ * The logged-in user's own club submissions AND clubs where they are the current president.
  */
 router.get("/mine", authenticate, async (req: Request, res: Response): Promise<any> => {
     try {
         const result = await pool.query(
-            `SELECT c.id, c.name, c.description, c.category, c.logo_url, c.status, c.created_at,
+            `SELECT c.id, c.name, c.description, c.category, c.logo_url,
+                    c.advisor_name, c.advisor_email, c.advisor_department,
+                    c.status, c.created_at,
                     (SELECT h.comment FROM club_status_history h
                       WHERE h.club_id = c.id AND h.action = 'rejected'
                       ORDER BY h.created_at DESC LIMIT 1) AS rejection_reason,
                     -- non-null only when this user is the club's current president
                     (SELECT l.user_id FROM club_leaderships l
-                      WHERE l.club_id = c.id AND l.ended_at IS NULL) AS current_president_id
+                      WHERE l.club_id = c.id AND l.ended_at IS NULL) AS current_president_id,
+                    (SELECT json_build_object('id', dr.id, 'reason', dr.reason, 'status', dr.status, 'created_at', dr.created_at)
+                      FROM club_deletion_requests dr
+                      WHERE dr.club_id = c.id AND dr.status = 'pending'
+                      LIMIT 1) AS pending_deletion
              FROM clubs c
              JOIN club_members m ON m.club_id = c.id AND m.user_id = $1
              WHERE EXISTS (
@@ -253,6 +278,10 @@ router.get("/mine", authenticate, async (req: Request, res: Response): Promise<a
                  WHERE h.club_id = c.id
                    AND h.acted_by = $1
                    AND h.action IN ('submitted', 'resubmitted')
+             )
+             OR EXISTS (
+                 SELECT 1 FROM club_leaderships l
+                 WHERE l.club_id = c.id AND l.user_id = $1 AND l.ended_at IS NULL
              )
              ORDER BY c.created_at DESC`,
             [req.user!.id]
@@ -443,8 +472,14 @@ router.get("/:id", async (req: Request, res: Response): Promise<any> => {
         const result = await pool.query(
             `SELECT c.id, c.name, c.description, c.category, c.logo_url,
                     c.advisor_name, c.advisor_email, c.advisor_department, c.status, c.created_at,
-                    (SELECT COUNT(*) FROM club_members m
-                      WHERE m.club_id = c.id AND m.left_at IS NULL) AS members_count
+                    (SELECT COUNT(*)::int FROM club_members m
+                      WHERE m.club_id = c.id AND m.left_at IS NULL) AS members_count,
+                    (SELECT COUNT(*)::int FROM events e
+                      JOIN event_clubs ec ON ec.event_id = e.id
+                      WHERE ec.club_id = c.id AND e.status = 'published' AND e.end_at >= NOW()) AS upcoming_events_count,
+                    (SELECT u.name FROM club_leaderships l
+                      JOIN users u ON u.id = l.user_id
+                      WHERE l.club_id = c.id AND l.ended_at IS NULL LIMIT 1) AS president_name
              FROM clubs c
              WHERE c.id = $1 AND c.status = 'approved'`,
             [clubId]
@@ -469,6 +504,175 @@ router.get("/:id", async (req: Request, res: Response): Promise<any> => {
             success: false,
             message: "Could not load this club. Please try again."
         });
+    }
+});
+
+/**
+ * PATCH /api/clubs/:id
+ * Allows the current president of a club to update its profile and/or upload a new logo.
+ */
+router.patch("/:id", authenticate, requireClubPresident, logoUploadMiddleware, async (req: Request, res: Response): Promise<any> => {
+    let newLogoUrl: string | null = null;
+
+    try {
+        const clubId = Number(req.params.id);
+        const existing = await pool.query("SELECT * FROM clubs WHERE id = $1", [clubId]);
+        if (existing.rows.length === 0) {
+            await discardUpload(req.file);
+            return res.status(404).json({ success: false, message: "Club not found." });
+        }
+
+        const curr = existing.rows[0];
+        const clubName = cleanText(req.body?.name) ?? curr.name;
+        const clubDescription = cleanText(req.body?.description) ?? curr.description;
+        const clubCategory = cleanText(req.body?.category) ?? curr.category;
+        const advisorName = cleanText(req.body?.advisor_name) ?? curr.advisor_name;
+        const advisorEmail = req.body?.advisor_email !== undefined ? cleanText(req.body.advisor_email) : curr.advisor_email;
+        const advisorDepartment = req.body?.advisor_department !== undefined ? cleanText(req.body.advisor_department) : curr.advisor_department;
+
+        if (advisorEmail && !EMAIL_REGEX.test(advisorEmail)) {
+            await discardUpload(req.file);
+            return res.status(400).json({ success: false, message: "Advisor email is not a valid email address." });
+        }
+
+        let logoUrl = curr.logo_url;
+        if (req.file) {
+            try {
+                newLogoUrl = await saveLogo(req.file);
+                logoUrl = newLogoUrl;
+            } catch (logoError: any) {
+                if (logoError?.message === "INVALID_LOGO_CONTENT") {
+                    return res.status(400).json({ success: false, message: "The logo must be a real PNG, JPG or WEBP image." });
+                }
+                console.error("[Club Update Logo Error]", logoError);
+                return res.status(502).json({ success: false, message: "Could not upload the logo right now." });
+            }
+        }
+
+        const updated = await pool.query(
+            `UPDATE clubs
+             SET name = $1, description = $2, category = $3, logo_url = $4,
+                 advisor_name = $5, advisor_email = $6, advisor_department = $7
+             WHERE id = $8
+             RETURNING id, name, description, category, logo_url, advisor_name, advisor_email, advisor_department, status, created_at`,
+            [clubName, clubDescription, clubCategory, logoUrl, advisorName, advisorEmail, advisorDepartment, clubId]
+        );
+
+        if (newLogoUrl && curr.logo_url && curr.logo_url !== newLogoUrl) {
+            void removeLogo(curr.logo_url);
+        }
+        newLogoUrl = null;
+
+        return res.json({
+            success: true,
+            message: "Club profile updated successfully.",
+            club: updated.rows[0]
+        });
+    } catch (error: any) {
+        await removeLogo(newLogoUrl);
+        if (error?.code === "23505") {
+            return res.status(409).json({ success: false, message: "A club with this name already exists." });
+        }
+        console.error("[Update Club Error]", error);
+        return res.status(500).json({ success: false, message: "Could not update club profile." });
+    }
+});
+
+/**
+ * POST /api/clubs/:id/resubmit
+ * Allows the president of a REJECTED club submission to update details and resubmit to DSW.
+ */
+router.post("/:id/resubmit", authenticate, requireClubPresident, logoUploadMiddleware, async (req: Request, res: Response): Promise<any> => {
+    const client = await pool.connect();
+    let newLogoUrl: string | null = null;
+
+    try {
+        const clubId = Number(req.params.id);
+        await client.query("BEGIN");
+
+        const existing = await client.query("SELECT * FROM clubs WHERE id = $1 FOR UPDATE", [clubId]);
+        if (existing.rows.length === 0) {
+            await client.query("ROLLBACK");
+            await discardUpload(req.file);
+            return res.status(404).json({ success: false, message: "Club not found." });
+        }
+
+        const curr = existing.rows[0];
+        if (curr.status !== "rejected") {
+            await client.query("ROLLBACK");
+            await discardUpload(req.file);
+            return res.status(409).json({ success: false, message: "Only a rejected club submission can be resubmitted." });
+        }
+
+        const clubName = cleanText(req.body?.name) ?? curr.name;
+        const clubDescription = cleanText(req.body?.description) ?? curr.description;
+        const clubCategory = cleanText(req.body?.category) ?? curr.category;
+        const advisorName = cleanText(req.body?.advisor_name) ?? curr.advisor_name;
+        const advisorEmail = req.body?.advisor_email !== undefined ? cleanText(req.body.advisor_email) : curr.advisor_email;
+        const advisorDepartment = req.body?.advisor_department !== undefined ? cleanText(req.body.advisor_department) : curr.advisor_department;
+
+        if (advisorEmail && !EMAIL_REGEX.test(advisorEmail)) {
+            await client.query("ROLLBACK");
+            await discardUpload(req.file);
+            return res.status(400).json({ success: false, message: "Advisor email is not a valid email address." });
+        }
+
+        let logoUrl = curr.logo_url;
+        if (req.file) {
+            newLogoUrl = await saveLogo(req.file);
+            logoUrl = newLogoUrl;
+        }
+
+        const updated = await client.query(
+            `UPDATE clubs
+             SET name = $1, description = $2, category = $3, logo_url = $4,
+                 advisor_name = $5, advisor_email = $6, advisor_department = $7,
+                 status = 'pending'
+             WHERE id = $8
+             RETURNING id, name, description, category, logo_url, advisor_name, advisor_email, advisor_department, status, created_at`,
+            [clubName, clubDescription, clubCategory, logoUrl, advisorName, advisorEmail, advisorDepartment, clubId]
+        );
+
+        await client.query(
+            `INSERT INTO club_status_history (club_id, acted_by, action, comment)
+             VALUES ($1, $2, 'resubmitted', $3)`,
+            [clubId, req.user!.id, `Resubmitted by ${req.user!.name} for DSW review`]
+        );
+
+        await client.query("COMMIT");
+
+        if (newLogoUrl && curr.logo_url && curr.logo_url !== newLogoUrl) {
+            void removeLogo(curr.logo_url);
+        }
+        newLogoUrl = null;
+
+        // Notify admins
+        const admins = await pool.query("SELECT id FROM users WHERE role = 'admin'");
+        void notifyMany(
+            admins.rows.map((r: any) => r.id),
+            {
+                type: "club_review",
+                title: `Club Resubmitted: ${clubName}`,
+                message: `${req.user!.name} updated and resubmitted "${clubName}" for DSW review.`,
+                link: "/admin/review"
+            }
+        );
+
+        return res.json({
+            success: true,
+            message: `"${clubName}" has been resubmitted for DSW review.`,
+            club: updated.rows[0]
+        });
+    } catch (error: any) {
+        await client.query("ROLLBACK");
+        await removeLogo(newLogoUrl);
+        if (error?.code === "23505") {
+            return res.status(409).json({ success: false, message: "A club with this name already exists." });
+        }
+        console.error("[Resubmit Club Error]", error);
+        return res.status(500).json({ success: false, message: "Could not resubmit club." });
+    } finally {
+        client.release();
     }
 });
 

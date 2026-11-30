@@ -16,6 +16,8 @@ import { AchievementsPage } from "./pages/AchievementsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SignupPage } from "./pages/SignupPage";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { CreateClubPage } from "./pages/CreateClubPage";
 import { MySubmissionsPage } from "./pages/MySubmissionsPage";
 import { MyClubsPage } from "./pages/MyClubsPage";
@@ -28,6 +30,13 @@ import { ManageEventsPage } from "./pages/ManageEventsPage";
 import { EventRegistrationsPage } from "./pages/EventRegistrationsPage";
 import { MyEventRegistrationsPage } from "./pages/MyEventRegistrationsPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { ClubToolsPage } from "./pages/ClubToolsPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { AdminAllClubsPage } from "./pages/AdminAllClubsPage";
+import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { ClubDashboardPage } from "./pages/ClubDashboardPage";
+import { ClubDetailsPage } from "./pages/ClubDetailsPage";
+import { DswVerificationsPage } from "./pages/DswVerificationsPage";
 
 /**
  * SiteLayout
@@ -81,6 +90,8 @@ const SiteLayout = () => {
  *   /my-clubs                           My memberships                (needs login)
  *   /my-applications                    My membership applications    (needs login)
  *   /manage-clubs                       Clubs I lead                  (needs login)
+ *   /clubs/:id/dashboard                Club admin dashboard          (needs login; club admin only)
+ *   /dsw/verifications                  Achievement review portal     (needs login + role admin)
  *   /admin/review                       Club review queue             (needs login + role admin)
  *   /login                              Login                         (no navbar)
  *   /signup                             Signup                        (no navbar)
@@ -91,23 +102,41 @@ export default function App() {
       <AppProvider>
         <BrowserRouter>
           <Routes>
-            {/* Login and Signup stand on their own, no navbar. */}
+            {/* Login, Signup, Forgot/Reset Password — no navbar. */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
 
             {/* Everything else shares the site frame. */}
             <Route element={<SiteLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/clubs" element={<ClubsPage />} />
+              <Route path="/clubs/:id" element={<ClubDetailsPage />} />
               <Route path="/events" element={<EventsPage />} />
               <Route path="/achievements" element={<AchievementsPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <DashboardPage />
+                  </ProtectedRoute>
+                }
+              />
 
               <Route
                 path="/clubs/:id/apply"
                 element={
                   <ProtectedRoute>
                     <ApplyToClubPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/clubs/:id/manage"
+                element={
+                  <ProtectedRoute>
+                    <ClubToolsPage />
                   </ProtectedRoute>
                 }
               />
@@ -184,10 +213,54 @@ export default function App() {
                 }
               />
               <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <ProfilePage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
                 path="/admin/review"
                 element={
                   <AdminRoute>
                     <AdminReviewPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/clubs"
+                element={
+                  <AdminRoute>
+                    <AdminAllClubsPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/users"
+                element={
+                  <AdminRoute>
+                    <AdminUsersPage />
+                  </AdminRoute>
+                }
+              />
+
+              {/* Club admin dashboard: /clubs/:id/dashboard */}
+              <Route
+                path="/clubs/:id/dashboard"
+                element={
+                  <ProtectedRoute>
+                    <ClubDashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+
+              {/* DSW verification portal */}
+              <Route
+                path="/dsw/verifications"
+                element={
+                  <AdminRoute>
+                    <DswVerificationsPage />
                   </AdminRoute>
                 }
               />

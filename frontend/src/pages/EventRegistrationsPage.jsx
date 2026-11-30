@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiFetch, downloadFile } from "../lib/api";
 import { StatusBadge, PAYMENT_LABELS } from "../components/StatusBadge";
-import { AlertCircle, ArrowLeft, Copy, Download, Users } from "lucide-react";
+import { AlertCircle, ArrowLeft, Copy, Download, Users, QrCode, CheckCircle2 } from "lucide-react";
 
 const inputClass =
   "w-full bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 text-sm text-stone-800 placeholder-amber-800/30 focus:outline-none focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all";
@@ -20,6 +20,7 @@ const fmt = (iso) =>
 const TABS = [
   { key: "pending_payment", label: "Needs payment check" },
   { key: "registered", label: "Confirmed" },
+  { key: "attended", label: "Attended" },
   { key: "cancelled", label: "Cancelled" },
   { key: "all", label: "All" }
 ];
@@ -38,7 +39,7 @@ const REG_BADGE = {
  * A TrxID typed by a student is only a claim, never proof. The backend enforces
  * the confirmation too.
  */
-const RegistrationCard = ({ reg, eventId, onChanged }) => {
+const RegistrationCard = ({ reg, eventId, eventCancelled, onChanged }) => {
   const [verified, setVerified] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -133,6 +134,33 @@ const RegistrationCard = ({ reg, eventId, onChanged }) => {
         </div>
       )}
 
+      {(reg.status === "registered" || reg.status === "attended") && (
+        <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-amber-100">
+          {reg.status === "attended" ? (
+            <>
+              <span className="text-[11px] text-emerald-800 font-bold pt-2">
+                Present{reg.attended_at ? ` since ${fmt(reg.attended_at)}` : ""}
+              </span>
+              <button
+                onClick={() => decide("attendance", { attended: false })}
+                disabled={busy}
+                className="mt-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-stone-700 border border-amber-200 hover:bg-amber-50 disabled:opacity-50"
+              >
+                Undo
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={() => decide("attendance", { attended: true })}
+              disabled={busy || eventCancelled}
+              className="mt-2 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm disabled:opacity-50"
+            >
+              {busy ? "Working..." : "Mark present"}
+            </button>
+          )}
+        </div>
+      )}
+
       {needsCheck && (
         <div className="space-y-3 pt-1 border-t border-amber-100">
           <label className="flex items-start gap-2 text-xs text-stone-700 cursor-pointer pt-2">
@@ -221,6 +249,38 @@ export const EventRegistrationsPage = () => {
   const [downloading, setDownloading] = useState("");
   const [downloadError, setDownloadError] = useState("");
 
+  const [checkinCode, setCheckinCode] = useState("");
+  const [checkingIn, setCheckingIn] = useState(false);
+  const [checkinFeedback, setCheckinFeedback] = useState(null);
+
+  const handleQuickCheckin = async (e) => {
+    e.preventDefault();
+    if (!checkinCode.trim()) return;
+
+    setCheckingIn(true);
+    setCheckinFeedback(null);
+
+    try {
+      const data = await apiFetch(`/api/events/${id}/attendance/quick-checkin`, {
+        method: "POST",
+        body: JSON.stringify({ code: checkinCode.trim() })
+      });
+      setCheckinFeedback({
+        type: data.already_attended ? "info" : "success",
+        message: data.message
+      });
+      setCheckinCode("");
+      await refreshAll();
+    } catch (err) {
+      setCheckinFeedback({
+        type: "error",
+        message: err.message
+      });
+    } finally {
+      setCheckingIn(false);
+    }
+  };
+
   const loadEvent = useCallback(async () => {
     try {
       const data = await apiFetch("/api/events/managed");
@@ -262,9 +322,24 @@ export const EventRegistrationsPage = () => {
     if (event) loadRows();
   }, [event?.id, loadRows]);
 
+  const [summary, setSummary] = useState(null);
+
+  const loadSummary = useCallback(async () => {
+    try {
+      setSummary(await apiFetch(`/api/events/${id}/attendance`));
+    } catch {
+      // the summary is a nice-to-have
+    }
+  }, [id]);
+
+  useEffect(() => {
+    loadSummary();
+  }, [loadSummary]);
+
   const refreshAll = async () => {
     await loadEvent();
     await loadRows();
+    await loadSummary();
   };
 
   const download = async (format) => {
@@ -328,6 +403,11 @@ export const EventRegistrationsPage = () => {
             {event.registered_count}
             {event.capacity ? ` / ${event.capacity}` : ""} registered
           </span>
+          {summary && (
+            <span className="font-bold text-emerald-800">
+              Attendance: {summary.attended} / {summary.confirmed} ({summary.rate}%)
+            </span>
+          )}
           {event.status === "cancelled" && <span className="font-bold text-orange-800">Cancelled</span>}
         </p>
       </div>
@@ -363,6 +443,56 @@ export const EventRegistrationsPage = () => {
         </div>
 
         {downloadError && <p className="text-xs text-orange-800">{downloadError}</p>}
+      </section>
+
+      {/* Quick Attendance Check-in Desk */}
+      <section className="glass-panel rounded-2xl border-stone-200 bg-white p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <h2 className="font-bold text-stone-900 text-sm font-serif flex items-center gap-2">
+            <QrCode className="w-4 h-4 text-amber-700" />
+            <span>Attendance Quick Check-in</span>
+          </h2>
+          <span className="text-[11px] text-stone-500">Scan QR pass, enter student roll (e.g. 2203032), or Reg ID</span>
+        </div>
+
+        <form onSubmit={handleQuickCheckin} className="flex gap-2">
+          <input
+            type="text"
+            value={checkinCode}
+            onChange={(e) => setCheckinCode(e.target.value)}
+            placeholder="Scan pass string, enter Student Roll (e.g. 2203032), or Reg ID..."
+            className="flex-1 bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 text-xs text-stone-800 placeholder-amber-800/40 focus:outline-none focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all font-mono"
+          />
+          <button
+            type="submit"
+            disabled={checkingIn || !checkinCode.trim() || event.status === "cancelled"}
+            className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 shrink-0"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{checkingIn ? "Checking..." : "Mark Present"}</span>
+          </button>
+        </form>
+
+        {checkinFeedback && (
+          <div
+            className={`p-2.5 rounded-xl text-xs flex items-center justify-between gap-2 ${
+              checkinFeedback.type === "success"
+                ? "bg-emerald-50 border border-emerald-200 text-emerald-900"
+                : checkinFeedback.type === "info"
+                ? "bg-amber-50 border border-amber-200 text-amber-900"
+                : "bg-orange-50 border border-orange-200 text-orange-950"
+            }`}
+          >
+            <span className="font-semibold">{checkinFeedback.message}</span>
+            <button
+              type="button"
+              onClick={() => setCheckinFeedback(null)}
+              className="text-stone-400 hover:text-stone-700 font-bold px-1"
+            >
+              ✕
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Tabs + list */}
@@ -403,7 +533,13 @@ export const EventRegistrationsPage = () => {
 
         <div className="space-y-4">
           {rows.map((reg) => (
-            <RegistrationCard key={reg.id} reg={reg} eventId={id} onChanged={refreshAll} />
+            <RegistrationCard
+              key={reg.id}
+              reg={reg}
+              eventId={id}
+              eventCancelled={event.status === "cancelled"}
+              onChanged={refreshAll}
+            />
           ))}
         </div>
       </section>
