@@ -23,6 +23,7 @@ export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 export const resolveAssetUrl = (path) => {
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
+  if (path.startsWith("/club-photos/")) return path;
   return `${API_BASE_URL}${path}`;
 };
 

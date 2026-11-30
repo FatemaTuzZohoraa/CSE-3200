@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, downloadFile, resolveAssetUrl } from "../lib/api";
-import { Crown, Building2, Users, AlertCircle, Calendar, Download } from "lucide-react";
+import { Crown, Building2, Users, AlertCircle, Calendar, Download, Megaphone } from "lucide-react";
 
 /**
  * ManageClubsPage  ->  route: /manage-clubs
@@ -86,8 +86,15 @@ export const ManageClubsPage = () => {
                   <Building2 className="w-5 h-5 text-stone-300" />
                 )}
               </div>
-              <div className="min-w-0">
-                <h3 className="font-bold text-stone-900 text-sm truncate font-serif">{club.name}</h3>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-stone-900 text-sm truncate font-serif">{club.name}</h3>
+                  {club.pending_deletion && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-orange-100 text-orange-900 border border-orange-300 shrink-0">
+                      Deletion Pending DSW
+                    </span>
+                  )}
+                </div>
                 <p className="text-[11px] text-stone-500 mt-0.5 flex items-center gap-1">
                   <Users className="w-3 h-3 text-amber-700" />
                   {club.category}
@@ -101,6 +108,14 @@ export const ManageClubsPage = () => {
                 className="block w-full py-2 rounded-xl text-xs font-bold text-center bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white shadow-md transition-all"
               >
                 Applications & fee settings
+              </Link>
+
+              <Link
+                to={`/clubs/${club.id}/manage`}
+                className="flex items-center justify-center gap-1.5 w-full py-2 rounded-xl text-xs font-bold text-center bg-white text-stone-800 border border-amber-300 hover:bg-amber-50 transition-all"
+              >
+                <Megaphone className="w-3.5 h-3.5 text-amber-700" />
+                <span>Profile, announcements, members &amp; deletion</span>
               </Link>
 
               <Link

@@ -1,8 +1,17 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { apiFetch } from "../lib/api";
 import { Compass, Users, Trophy, Calendar, Sparkles, ArrowRight, ShieldCheck } from "lucide-react";
 
 export const HeroSection = () => {
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    apiFetch("/api/clubs/stats")
+      .then((res) => setStats(res.stats))
+      .catch(() => {});
+  }, []);
+
   return (
     <section className="relative overflow-hidden bg-gradient-to-br from-[#230B05] via-[#451A03] to-[#C85A32] text-white py-16 lg:py-24 rounded-3xl mx-4 sm:mx-6 lg:mx-8 mt-10 mb-8 shadow-2xl shadow-fall-900/40 border border-fall-500/30">
       
@@ -66,7 +75,7 @@ export const HeroSection = () => {
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
                 <Compass className="w-5 h-5" />
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-amber-300">8</div>
+              <div className="text-2xl sm:text-3xl font-black text-amber-300">{stats ? stats.clubs : "8+"}</div>
               <div className="text-xs font-bold text-amber-100">Active Societies</div>
             </div>
 
@@ -74,24 +83,24 @@ export const HeroSection = () => {
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
                 <Users className="w-5 h-5" />
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-amber-300">4,200+</div>
-              <div className="text-xs font-bold text-amber-100">Student Members</div>
+              <div className="text-2xl sm:text-3xl font-black text-amber-300">{stats ? stats.members : "4,200+"}</div>
+              <div className="text-xs font-bold text-amber-100">Club Memberships</div>
             </div>
 
             <div className="bg-black/30 backdrop-blur-md border border-white/20 p-6 rounded-2xl text-center space-y-2 text-white shadow-lg">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
                 <Calendar className="w-5 h-5" />
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-amber-300">15+</div>
-              <div className="text-xs font-bold text-amber-100">Annual Events</div>
+              <div className="text-2xl sm:text-3xl font-black text-amber-300">{stats ? stats.events : "15+"}</div>
+              <div className="text-xs font-bold text-amber-100">Campus Events</div>
             </div>
 
             <div className="bg-black/30 backdrop-blur-md border border-white/20 p-6 rounded-2xl text-center space-y-2 text-white shadow-lg">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
                 <Trophy className="w-5 h-5" />
               </div>
-              <div className="text-2xl sm:text-3xl font-black text-amber-300">40+</div>
-              <div className="text-xs font-bold text-amber-100">National Wins</div>
+              <div className="text-2xl sm:text-3xl font-black text-amber-300">{stats ? stats.achievements : "40+"}</div>
+              <div className="text-xs font-bold text-amber-100">Verified Wins</div>
             </div>
 
           </div>

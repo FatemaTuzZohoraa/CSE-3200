@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { apiFetch } from "../lib/api";
+import { apiFetch, downloadFile } from "../lib/api";
 import { useApp } from "../context/AppContext";
+import { useAuth } from "../context/AuthContext";
 import { StatusBadge, PAYMENT_LABELS } from "../components/StatusBadge";
-import { Ticket, AlertCircle, RefreshCw, MapPin, Calendar } from "lucide-react";
+import { EventTicketModal } from "../components/EventTicketModal";
+import { Ticket, AlertCircle, RefreshCw, MapPin, Calendar, QrCode, Award } from "lucide-react";
 
 const fmt = (iso) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -35,8 +37,11 @@ const badgeFor = (r) => {
  */
 export const MyEventRegistrationsPage = () => {
   const { events, setSelectedEvent, setIsRegisterModalOpen, isRegisterModalOpen } = useApp();
+  const { user } = useAuth();
 
   const [registrations, setRegistrations] = useState([]);
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [downloadingCertId, setDownloadingCertId] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -64,6 +69,21 @@ export const MyEventRegistrationsPage = () => {
     if (!uiEvent) return;
     setSelectedEvent(uiEvent);
     setIsRegisterModalOpen(true);
+  };
+
+  const downloadCertificate = async (r) => {
+    setDownloadingCertId(r.id);
+    setError("");
+    try {
+      await downloadFile(
+        `/api/events/${r.event_id}/certificate`,
+        `RUET-CERT-${r.event_id}-${r.id}.pdf`
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloadingCertId(null);
+    }
   };
 
   return (
@@ -159,18 +179,51 @@ export const MyEventRegistrationsPage = () => {
                 </p>
               )}
 
-              {canOpen && (
-                <button
-                  onClick={() => openDetails(r.event_id)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-stone-800 border border-amber-300 hover:bg-amber-50 transition-all"
-                >
-                  View details
-                </button>
-              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {(r.status === "registered" || r.status === "attended") && (
+                  <button
+                    onClick={() => setSelectedTicket(r)}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-800 text-white shadow-sm transition-all"
+                  >
+                    <QrCode className="w-3.5 h-3.5" />
+                    <span>View Entry Pass</span>
+                  </button>
+                )}
+
+                {r.status === "attended" && (
+                  <button
+                    onClick={() => downloadCertificate(r)}
+                    disabled={downloadingCertId === r.id}
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-all disabled:opacity-50"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    <span>
+                      {downloadingCertId === r.id ? "Generating PDF..." : "Download Certificate (PDF)"}
+                    </span>
+                  </button>
+                )}
+
+                {canOpen && (
+                  <button
+                    onClick={() => openDetails(r.event_id)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-stone-800 border border-amber-300 hover:bg-amber-50 transition-all"
+                  >
+                    View details
+                  </button>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
+
+      {selectedTicket && (
+        <EventTicketModal
+          registration={selectedTicket}
+          user={user}
+          onClose={() => setSelectedTicket(null)}
+        />
+      )}
     </main>
   );
 };

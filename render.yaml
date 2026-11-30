@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: ruet-club-api
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: DATABASE_URL        # Neon connection string (sslmode=require)
+        sync: false
+      - key: JWT_SECRET          # 32+ random characters
+        sync: false
+      - key: FRONTEND_URL        # e.g. https://your-app.vercel.app (no trailing slash)
+        sync: false
+      - key: APP_BASE_URL        # this service's public URL, used in verification emails
+        sync: false
+      - key: EMAIL_SERVICE
+        sync: false
+      - key: EMAIL_USER
+        sync: false
+      - key: EMAIL_PASSWORD
+        sync: false
+      - key: CLOUDINARY_URL
+        sync: false

@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
+import { Eye, EyeOff } from "lucide-react";
 
 /**
  * AuthLayout
- * Two column shell shared by Login and Signup pages styled with Fall aesthetic.
+ * Two column shell shared by Login, Signup, ForgotPassword, and ResetPassword pages.
  */
 export const AuthLayout = ({ title, subtitle, children, footer }) => {
   return (
@@ -76,6 +77,32 @@ export const AuthLayout = ({ title, subtitle, children, footer }) => {
 
 export const inputClass =
   "w-full bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-stone-800 placeholder-amber-800/30 focus:outline-none focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all";
+
+/**
+ * PasswordInput — a text input that toggles between password and plain text.
+ * Drop-in replacement for <input type="password" className={inputClass} ...>.
+ */
+export const PasswordInput = ({ className = "", ...props }) => {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input
+        {...props}
+        type={show ? "text" : "password"}
+        className={`${inputClass} pr-10 ${className}`}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={() => setShow((s) => !s)}
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-amber-700/60 hover:text-amber-800 transition-colors focus:outline-none"
+        aria-label={show ? "Hide password" : "Show password"}
+      >
+        {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+      </button>
+    </div>
+  );
+};
 
 export const AuthAlert = ({ tone = "error", children }) => {
   if (!children) return null;

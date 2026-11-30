@@ -40,6 +40,37 @@ export const requireClubPresident = async (req: Request, res: Response, next: Ne
     }
 };
 
+/** member_role values that grant club-dashboard access (besides the president). */
+export const CLUB_ADMIN_ROLES = ["admin", "vice_president", "general_secretary"];
+
+/** Is this user an admin of this specific club? (current president OR admin-level active member) */
+export const isClubAdmin = async (clubId: number, userId: number | string): Promise<boolean> => {
+    if (await isPresidentOfClub(clubId, userId)) return true;
+    const result = await pool.query(
+        `SELECT 1 FROM club_members
+         WHERE club_id = $1 AND user_id = $2 AND left_at IS NULL AND member_role = ANY($3::text[])`,
+        [clubId, userId, CLUB_ADMIN_ROLES]
+    );
+    return result.rows.length > 0;
+};
+
+/** requireClubAdmin: only admins of the club in :id may pass. Place AFTER `authenticate`. */
+export const requireClubAdmin = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
+    try {
+        const clubId = Number(req.params.id);
+        if (!Number.isInteger(clubId)) {
+            return res.status(400).json({ success: false, message: "Invalid club id" });
+        }
+        if (!(await isClubAdmin(clubId, req.user!.id))) {
+            return res.status(403).json({ success: false, message: "Only admins of this club can access its dashboard." });
+        }
+        next();
+    } catch (error) {
+        console.error("[Club Admin Check Error]", error);
+        return res.status(500).json({ success: false, message: "Could not verify your club role. Please try again." });
+    }
+};
+
 /**
  * requireEventManager
  * :id is an EVENT id. Passes only if the user is the current president of ANY

@@ -2,20 +2,18 @@ import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { LogIn, GraduationCap } from "lucide-react";
-import { AuthLayout, AuthAlert, AuthSubmitButton, inputClass } from "../components/AuthLayout";
+import {
+  AuthLayout, AuthAlert, AuthSubmitButton, PasswordInput, inputClass,
+} from "../components/AuthLayout";
 
-/**
- * LoginPage  ->  route: /login
- * Full page styled with Fall Vibe aesthetic.
- */
 export const LoginPage = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [email, setEmail]           = useState("");
+  const [password, setPassword]     = useState("");
+  const [error, setError]           = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const redirectTo = location.state?.from || "/";
@@ -24,10 +22,8 @@ export const LoginPage = () => {
     e.preventDefault();
     setError("");
     setIsSubmitting(true);
-
     try {
       const user = await login(email, password);
-
       if (user.role === "admin" && redirectTo === "/") {
         navigate("/admin/review", { replace: true });
       } else {
@@ -73,15 +69,21 @@ export const LoginPage = () => {
         </div>
 
         <div>
-          <label className="text-stone-700 font-semibold mb-1 block text-xs">Password</label>
-          <input
-            type="password"
+          <div className="flex items-center justify-between mb-1">
+            <label className="text-stone-700 font-semibold text-xs">Password</label>
+            <Link
+              to="/forgot-password"
+              className="text-[11px] text-amber-700 hover:text-amber-900 hover:underline font-semibold"
+            >
+              Forgot password?
+            </Link>
+          </div>
+          <PasswordInput
             required
             autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Your account password"
-            className={inputClass}
           />
         </div>
 

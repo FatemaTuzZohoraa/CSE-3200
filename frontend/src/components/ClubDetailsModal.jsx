@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { apiFetch, resolveAssetUrl } from "../lib/api";
 import { useApp } from "../context/AppContext";
 import { useAuth } from "../context/AuthContext";
-import { X, Building2, Users, Mail, Calendar, ShieldCheck, Ticket, Lock, Globe, MapPin } from "lucide-react";
+import { ClubAnnouncements } from "./ClubAnnouncements";
+import { X, Building2, Users, Mail, Calendar, ShieldCheck, Ticket, Lock, Globe, MapPin, Trophy } from "lucide-react";
 
 const categoryStyles = {
   Technology: 'badge-tech text-white',
@@ -40,6 +41,10 @@ export const ClubDetailsModal = ({ clubId, onClose }) => {
   const [error, setError] = useState("");
   const [tab, setTab] = useState("about");
 
+  /* Achievements for this club (verified only) */
+  const [achievements, setAchievements] = useState([]);
+  const [achLoading, setAchLoading] = useState(false);
+
   useEffect(() => {
     if (!clubId) return;
 
@@ -61,6 +66,16 @@ export const ClubDetailsModal = ({ clubId, onClose }) => {
 
     loadClub();
   }, [clubId]);
+
+  /* Load achievements whenever the achievements tab is opened */
+  useEffect(() => {
+    if (tab !== "achievements" || !clubId) return;
+    setAchLoading(true);
+    apiFetch(`/api/achievements?club_id=${clubId}`)
+      .then((d) => setAchievements(d.achievements || []))
+      .catch(() => setAchievements([]))
+      .finally(() => setAchLoading(false));
+  }, [tab, clubId]);
 
   if (!clubId) return null;
 
@@ -101,6 +116,8 @@ export const ClubDetailsModal = ({ clubId, onClose }) => {
             <button onClick={() => setTab('events')} className={tabClass('events')}>
               Events{user && !eventsLoading ? ` (${clubEvents.length})` : ''}
             </button>
+            <button onClick={() => setTab('achievements')} className={tabClass('achievements')}>Achievements</button>
+            <button onClick={() => setTab('news')} className={tabClass('news')}>Announcements</button>
           </div>
         )}
 
@@ -181,6 +198,54 @@ export const ClubDetailsModal = ({ clubId, onClose }) => {
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {club && tab === 'news' && <ClubAnnouncements clubId={club.id} clubName={club.name} />}
+
+          {/* ── Achievements Tab ──────────────────────────────────────── */}
+          {club && tab === 'achievements' && (
+            <div className="space-y-4">
+              {achLoading && <p className="text-center text-stone-500 py-8 text-xs">Loading achievements…</p>}
+              {!achLoading && achievements.length === 0 && (
+                <div className="text-center py-10">
+                  <Trophy className="w-8 h-8 mx-auto text-stone-300 mb-2" />
+                  <p className="text-xs text-stone-400">No verified achievements yet for this club.</p>
+                </div>
+              )}
+              {!achLoading && achievements.map((a) => (
+                <div key={a.id} className="glass-panel rounded-xl border-amber-200/60 bg-white/80 p-4 space-y-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="font-bold text-sm text-stone-900 font-serif">{a.title}</h4>
+                        {/* Verified by DSW badge */}
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 border border-green-300 text-green-800 text-[10px] font-bold">
+                          <ShieldCheck className="w-3 h-3" /> Verified by DSW
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 capitalize">{a.level}</span>
+                      </div>
+                      {a.competition && (
+                        <p className="text-xs text-amber-800 font-semibold">
+                          {a.rank_label ? `${a.rank_label} · ` : ''}{a.competition}
+                        </p>
+                      )}
+                      <p className="text-xs text-stone-600 leading-relaxed">{a.description}</p>
+                    </div>
+                    <span className="text-[10px] text-stone-400 shrink-0">{a.achieved_on}</span>
+                  </div>
+                  {(a.proof_url || a.certificate_url) && (
+                    <a
+                      href={a.proof_url || a.certificate_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-amber-700 font-semibold hover:underline"
+                    >
+                      <Globe className="w-3 h-3" /> View certificate / proof ↗
+                    </a>
+                  )}
+                </div>
+              ))}
             </div>
           )}
 

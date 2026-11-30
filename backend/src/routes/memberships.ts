@@ -3,6 +3,7 @@ import { PoolClient } from "pg";
 import pool from "../db";
 import { authenticate } from "../middleware/auth";
 import { requireClubPresident } from "../middleware/clubAuth";
+import { notify } from "../realtime";
 
 const router = express.Router();
 
@@ -454,6 +455,13 @@ router.post(
 
             await client.query("COMMIT");
 
+            void notify(applicantId, {
+                type: "membership_decision",
+                title: "Membership approved",
+                message: "Your club membership application was approved. Welcome!",
+                link: "/my-clubs"
+            });
+
             return res.json({
                 success: true,
                 message: "Application approved. The student is now a member of your club."
@@ -505,7 +513,7 @@ router.post(
                 `UPDATE membership_applications
                  SET status = 'rejected', decided_by = $1, decided_at = NOW(), decision_comment = $2
                  WHERE id = $3 AND club_id = $4 AND status = 'pending'
-                 RETURNING id`,
+                 RETURNING id, user_id`,
                 [presidentId, comment, applicationId, clubId]
             );
 
@@ -530,6 +538,13 @@ router.post(
             await markPaymentFailed(client, applicationId, presidentId);
 
             await client.query("COMMIT");
+
+            void notify(applicationResult.rows[0].user_id, {
+                type: "membership_decision",
+                title: "Membership application rejected",
+                message: comment ? `Reason: ${comment}` : "Your club membership application was rejected.",
+                link: "/my-applications"
+            });
 
             return res.json({
                 success: true,

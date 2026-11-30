@@ -12,20 +12,22 @@ export const ClubDirectory = ({ onViewClub }) => {
     reloadClubs();
   }, []);
 
-  const categories = ["All", "Technology", "Robotics", "Cultural", "Career"];
+  const categories = ["All", "Technology", "Science", "Robotics", "Cultural", "Career", "Sports", "Academic", "Social"];
 
   const filteredClubs = clubs.filter((club) => {
     const matchesCategory =
       selectedCategory === "All" ||
-      club.category.toLowerCase() === selectedCategory.toLowerCase();
+      (club.category || "").toLowerCase() === selectedCategory.toLowerCase();
 
+    const q = searchQuery.toLowerCase();
     const matchesSearch =
-      club.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      club.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      club.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (club.name || "").toLowerCase().includes(q) ||
+      (club.description || "").toLowerCase().includes(q) ||
+      (club.code || "").toLowerCase().includes(q) ||
+      (club.advisor || "").toLowerCase().includes(q) ||
       (club.tags &&
         club.tags.some((t) =>
-          t.toLowerCase().includes(searchQuery.toLowerCase())
+          t.toLowerCase().includes(q)
         ));
 
     return matchesCategory && matchesSearch;

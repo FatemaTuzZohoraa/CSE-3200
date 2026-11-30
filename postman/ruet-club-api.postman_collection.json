@@ -1,0 +1,89 @@
+{
+  "info": {
+    "name": "RUET Club Management API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "clubId", "value": "1" },
+    { "key": "eventId", "value": "1" },
+    { "key": "regId", "value": "1" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/auth/register", "body": { "mode": "raw", "raw": "{\"name\":\"Test Student\",\"email\":\"2003001@student.ruet.ac.bd\",\"password\":\"Passw0rd!\"}" } }
+        },
+        {
+          "name": "Login",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const j = pm.response.json();", "if (j.token) pm.collectionVariables.set('token', j.token);"] } }],
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/auth/login", "auth": { "type": "noauth" }, "body": { "mode": "raw", "raw": "{\"email\":\"2003001@student.ruet.ac.bd\",\"password\":\"Passw0rd!\"}" } }
+        },
+        { "name": "Me", "request": { "method": "GET", "url": "{{baseUrl}}/api/auth/me" } }
+      ]
+    },
+    {
+      "name": "Clubs",
+      "item": [
+        { "name": "List clubs", "request": { "method": "GET", "url": "{{baseUrl}}/api/clubs" } },
+        { "name": "My clubs", "request": { "method": "GET", "url": "{{baseUrl}}/api/clubs/mine" } },
+        { "name": "Club announcements", "request": { "method": "GET", "url": "{{baseUrl}}/api/clubs/{{clubId}}/announcements" } },
+        {
+          "name": "Post announcement (president)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/clubs/{{clubId}}/announcements", "body": { "mode": "raw", "raw": "{\"title\":\"Meeting tonight\",\"body\":\"7 pm in room 301.\"}" } }
+        },
+        { "name": "Members (president)", "request": { "method": "GET", "url": "{{baseUrl}}/api/clubs/{{clubId}}/members" } },
+        { "name": "Applications (president)", "request": { "method": "GET", "url": "{{baseUrl}}/api/clubs/{{clubId}}/applications" } }
+      ]
+    },
+    {
+      "name": "Events",
+      "item": [
+        { "name": "List events", "request": { "method": "GET", "url": "{{baseUrl}}/api/events" } },
+        { "name": "Managed events (president)", "request": { "method": "GET", "url": "{{baseUrl}}/api/events/managed" } },
+        { "name": "Register (free event)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/events/{{eventId}}/register", "body": { "mode": "raw", "raw": "{}" } } },
+        { "name": "Registrations (president)", "request": { "method": "GET", "url": "{{baseUrl}}/api/events/{{eventId}}/registrations?status=all" } },
+        {
+          "name": "Mark present (president)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/events/{{eventId}}/registrations/{{regId}}/attendance", "body": { "mode": "raw", "raw": "{\"attended\":true}" } }
+        },
+        {
+          "name": "Quick check-in by roll / ticket (president)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/events/{{eventId}}/attendance/quick-checkin", "body": { "mode": "raw", "raw": "{\"code\":\"2203032\"}" } }
+        },
+        { "name": "Attendance summary (president)", "request": { "method": "GET", "url": "{{baseUrl}}/api/events/{{eventId}}/attendance" } }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        { "name": "List", "request": { "method": "GET", "url": "{{baseUrl}}/api/notifications" } },
+        { "name": "Mark all read", "request": { "method": "POST", "url": "{{baseUrl}}/api/notifications/read-all" } }
+      ]
+    },
+    {
+      "name": "Achievements",
+      "item": [
+        { "name": "List (public)", "request": { "method": "GET", "url": "{{baseUrl}}/api/achievements", "auth": { "type": "noauth" } } },
+        {
+          "name": "Add (president)",
+          "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/api/achievements", "body": { "mode": "raw", "raw": "{\"club_id\":{{clubId}},\"title\":\"Champion\",\"competition\":\"National Hackathon\",\"rank_label\":\"1st place\",\"description\":\"Won the final round.\",\"achieved_on\":\"2026-03-01\",\"level\":\"national\"}" } }
+        }
+      ]
+    },
+    {
+      "name": "Analytics and recommendations",
+      "item": [
+        { "name": "Admin analytics (admin)", "request": { "method": "GET", "url": "{{baseUrl}}/api/analytics/admin" } },
+        { "name": "Leader analytics", "request": { "method": "GET", "url": "{{baseUrl}}/api/analytics/leader" } },
+        { "name": "Recommended events", "request": { "method": "GET", "url": "{{baseUrl}}/api/recommendations/events" } },
+        { "name": "AI participation analytics", "request": { "method": "GET", "url": "{{baseUrl}}/api/recommendations/participation-analytics" } }
+      ]
+    }
+  ]
+}
