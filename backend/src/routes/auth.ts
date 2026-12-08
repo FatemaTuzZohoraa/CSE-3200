@@ -8,8 +8,8 @@ import { authenticate } from "../middleware/auth";
 
 const router = express.Router();
 
-// Allow any Gmail or RUET EduMail for signup
-const ALLOWED_SIGNUP_EMAIL_REGEX = /^[^\s@]+@(gmail\.com|student\.ruet\.ac\.bd)$/i;
+// Allow only RUET EduMail for signup
+const ALLOWED_SIGNUP_EMAIL_REGEX = /^[^\s@]+@student\.ruet\.ac\.bd$/i;
 
 /**
  * Helper to configure Nodemailer transporter
@@ -26,13 +26,6 @@ const getTransporter = () => {
 
 /**
  * True when real SMTP credentials are present.
- *
- * While developing on a laptop nobody has Gmail App Passwords wired up, and the
- * old behaviour left every new account stuck at is_verified = FALSE with no way
- * to unlock it, because the verification email could never arrive. When SMTP is
- * missing we skip the email and verify the account immediately, so the signup
- * and login pages can actually be tested end to end. Once EMAIL_USER and
- * EMAIL_PASSWORD are set, the normal verified-by-email flow is used again.
  */
 const isPlaceholderCredential = (val?: string) => {
     if (!val) return true;
@@ -53,13 +46,12 @@ const isSmtpConfigured = () =>
 /**
  * POST /api/auth/register
  * Allows RUET students to sign up with name, EduMail, and password.
- * Always assigns role = 'student' and sends an email verification link.
+ * Always assigns role = 'student'.
  */
 router.post("/register", async (req: Request, res: Response): Promise<any> => {
     try {
         const { name, email, password } = req.body;
 
-        // 1. Basic field presence validation
         if (!name || !email || !password) {
             return res.status(400).json({
                 success: false,
@@ -69,15 +61,14 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
 
         const normalizedEmail = email.toLowerCase().trim();
 
-        // 2. Validate Gmail or RUET EduMail format
+        // Validate RUET EduMail format only
         if (!ALLOWED_SIGNUP_EMAIL_REGEX.test(normalizedEmail)) {
             return res.status(400).json({
                 success: false,
-                message: "Please use a Gmail (@gmail.com) or RUET EduMail (@student.ruet.ac.bd) address"
+                message: "Please use your RUET EduMail (@student.ruet.ac.bd) address"
             });
         }
 
-        // 3. Password length check
         if (password.length < 6) {
             return res.status(400).json({
                 success: false,
@@ -85,7 +76,6 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
             });
         }
 
-        // 4. Check for duplicate registrations
         const existingUserResult = await pool.query(
             "SELECT id FROM users WHERE email = $1",
             [normalizedEmail]
@@ -98,12 +88,9 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
             });
         }
 
-        // 5. Secure password hashing with bcrypt
         const saltRounds = 10;
         const passwordHash = await bcrypt.hash(password, saltRounds);
 
-        // 6. Insert new user into database (Role forced to 'student')
-        //    No EduMail verification required during signup: account is active immediately.
         const insertQuery = `
             INSERT INTO users (
                 name,
@@ -125,7 +112,7 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
             true,
             null,
             null,
-            "student" // Enforce student role
+            "student"
         ]);
 
         const newUser = newUserResult.rows[0];
@@ -153,7 +140,6 @@ router.post("/register", async (req: Request, res: Response): Promise<any> => {
 
 /**
  * GET /api/auth/verify/:token
- * Verifies student email using the token sent in verification email.
  */
 router.get("/verify/:token", async (req: Request, res: Response): Promise<any> => {
     try {
@@ -168,7 +154,6 @@ router.get("/verify/:token", async (req: Request, res: Response): Promise<any> =
             `);
         }
 
-        // Query user with matching verification token
         const result = await pool.query(
             "SELECT id, name, email, verification_expires FROM users WHERE verification_token = $1",
             [token]
@@ -185,7 +170,6 @@ router.get("/verify/:token", async (req: Request, res: Response): Promise<any> =
 
         const user = result.rows[0];
 
-        // Check token expiration
         if (user.verification_expires && new Date(user.verification_expires) < new Date()) {
             return res.status(400).send(`
                 <div style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
@@ -195,7 +179,6 @@ router.get("/verify/:token", async (req: Request, res: Response): Promise<any> =
             `);
         }
 
-        // Mark user as verified and clear verification token
         await pool.query(
             `UPDATE users
              SET is_verified = TRUE,
@@ -205,7 +188,6 @@ router.get("/verify/:token", async (req: Request, res: Response): Promise<any> =
             [user.id]
         );
 
-        // Check if request expects JSON (e.g., API client) or HTML browser navigation
         if (req.headers.accept && req.headers.accept.includes("application/json")) {
             return res.json({
                 success: true,
@@ -234,7 +216,6 @@ router.get("/verify/:token", async (req: Request, res: Response): Promise<any> =
 
 /**
  * POST /api/auth/resend-verification
- * Resends a verification email if account is not yet verified.
  */
 router.post("/resend-verification", async (req: Request, res: Response): Promise<any> => {
     try {
@@ -270,8 +251,6 @@ router.post("/resend-verification", async (req: Request, res: Response): Promise
             });
         }
 
-        // Nothing can be sent without SMTP, so say so instead of throwing a
-        // Nodemailer auth error at the user.
         if (!isSmtpConfigured()) {
             return res.status(503).json({
                 success: false,
@@ -328,13 +307,11 @@ router.post("/resend-verification", async (req: Request, res: Response): Promise
 
 /**
  * POST /api/auth/login
- * Validates credentials, checks verification status, and generates JWT authentication token.
  */
 router.post("/login", async (req: Request, res: Response): Promise<any> => {
     try {
         const { email, password } = req.body;
 
-        // 1. Input validation
         if (!email || !password) {
             return res.status(400).json({
                 success: false,
@@ -344,7 +321,6 @@ router.post("/login", async (req: Request, res: Response): Promise<any> => {
 
         const normalizedEmail = email.toLowerCase().trim();
 
-        // 2. Fetch user from database
         const userResult = await pool.query(
             `SELECT id, name, email, password_hash, is_verified, role
              FROM users
@@ -361,7 +337,6 @@ router.post("/login", async (req: Request, res: Response): Promise<any> => {
 
         const user = userResult.rows[0];
 
-        // 3. Verify password hash
         const isPasswordMatch = await bcrypt.compare(password, user.password_hash);
         if (!isPasswordMatch) {
             return res.status(401).json({
@@ -370,7 +345,6 @@ router.post("/login", async (req: Request, res: Response): Promise<any> => {
             });
         }
 
-        // 4. Check if email is verified
         if (!user.is_verified) {
             return res.status(403).json({
                 success: false,
@@ -378,7 +352,6 @@ router.post("/login", async (req: Request, res: Response): Promise<any> => {
             });
         }
 
-        // 5. Generate JWT token
         const jwtSecret = process.env.JWT_SECRET || "fallback_ruet_jwt_secret";
         const tokenPayload = {
             id: user.id,
@@ -410,13 +383,9 @@ router.post("/login", async (req: Request, res: Response): Promise<any> => {
         });
     }
 });
+
 /**
  * GET /api/auth/me
- * Returns the logged-in user exactly as the database sees them right now.
- * The frontend calls this on page load, so a role stored in the browser (for
- * example from before the DSW was promoted or demoted) never decides what the
- * UI shows. The backend does not trust that stored copy for protection anyway:
- * every protected route re-reads the role from PostgreSQL.
  */
 router.get("/me", authenticate, (req: Request, res: Response): any => {
     return res.json({
@@ -427,7 +396,6 @@ router.get("/me", authenticate, (req: Request, res: Response): any => {
 
 /**
  * PATCH /api/auth/profile
- * Update the logged-in user's display name.
  */
 router.patch("/profile", authenticate, async (req: Request, res: Response): Promise<any> => {
     const { name } = req.body;
@@ -446,7 +414,6 @@ router.patch("/profile", authenticate, async (req: Request, res: Response): Prom
 
 /**
  * POST /api/auth/change-password
- * Verify old password, then hash and store a new one.
  */
 router.post("/change-password", authenticate, async (req: Request, res: Response): Promise<any> => {
     const { currentPassword, newPassword } = req.body;
@@ -468,9 +435,6 @@ router.post("/change-password", authenticate, async (req: Request, res: Response
 
 /**
  * POST /api/auth/forgot-password
- * Generates a 6-digit OTP valid for 15 minutes.
- * - If SMTP is configured: sends the OTP to the user's EduMail.
- * - If SMTP is NOT configured (dev/local): returns dev_otp in JSON so local testing works.
  */
 router.post("/forgot-password", async (req: Request, res: Response): Promise<any> => {
     try {
@@ -479,7 +443,6 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<any
             return res.status(400).json({ success: false, message: "Email is required." });
         }
 
-        // Always return the same message so we don't leak whether an account exists.
         const genericOk = {
             success: true,
             message: "If an account with that EduMail exists, a 6-digit OTP has been sent to it."
@@ -493,7 +456,7 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<any
 
         const user = result.rows[0];
         const otp = crypto.randomInt(100000, 1000000).toString();
-        const resetExpires = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+        const resetExpires = new Date(Date.now() + 15 * 60 * 1000);
 
         await pool.query(
             "UPDATE users SET reset_token = $1, reset_expires = $2 WHERE id = $3",
@@ -515,10 +478,10 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<any
             try {
                 const transporter = getTransporter();
                 await transporter.sendMail({
-                    from:    `"RUET Club Zone" <${process.env.EMAIL_USER}>`,
-                    to:      email,
+                    from: `"RUET Club Zone" <${process.env.EMAIL_USER}>`,
+                    to: email,
                     subject: "Your Password Reset OTP — RUET Club Zone",
-                    html:    emailHtml
+                    html: emailHtml
                 });
                 return res.json(genericOk);
             } catch (smtpErr: any) {
@@ -526,8 +489,6 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<any
             }
         }
 
-        // Fallback when Gmail SMTP isn't configured: send via real Ethereal SMTP
-        // so an actual email is dispatched and can be opened in the Ethereal inbox.
         try {
             const testAccount = await nodemailer.createTestAccount();
             const etherealTransporter = nodemailer.createTransport({
@@ -540,10 +501,10 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<any
                 }
             });
             const info = await etherealTransporter.sendMail({
-                from:    `"RUET Club Zone" <${testAccount.user}>`,
-                to:      email,
+                from: `"RUET Club Zone" <${testAccount.user}>`,
+                to: email,
                 subject: "Your Password Reset OTP — RUET Club Zone",
-                html:    emailHtml
+                html: emailHtml
             });
             const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
             console.log(`[ForgotPassword] Ethereal OTP email sent to ${email}. Inbox preview: ${previewUrl}`);
@@ -567,7 +528,6 @@ router.post("/forgot-password", async (req: Request, res: Response): Promise<any
 
 /**
  * POST /api/auth/reset-password
- * Validates the 6-digit OTP (or legacy token) and updates the user's password.
  */
 router.post("/reset-password", async (req: Request, res: Response): Promise<any> => {
     try {

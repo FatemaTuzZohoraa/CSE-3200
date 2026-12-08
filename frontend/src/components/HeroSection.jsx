@@ -37,7 +37,7 @@ export const HeroSection = () => {
             </h1>
 
             <p className="text-amber-100/90 text-sm sm:text-base lg:text-lg leading-relaxed max-w-2xl font-normal">
-              Explore student societies, join upcoming workshops & hackathons, showcase national achievements, and turn your passions into real projects at Rajshahi University of Engineering & Technology.
+              Where students meet opportunities and clubs thrive. Explore societies, discover events, connect with communities, and showcase achievements. Club Zone makes campus life more connected by helping students get involved and clubs manage, grow, and make a bigger impact at RUET.
             </p>
 
             {/* Action Buttons */}

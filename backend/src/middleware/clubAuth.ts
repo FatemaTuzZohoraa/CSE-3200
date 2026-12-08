@@ -71,47 +71,80 @@ export const requireClubAdmin = async (req: Request, res: Response, next: NextFu
     }
 };
 
+// ---------------- Event access ----------------
+
+export type EventAccess = "manager" | "viewer" | null;
+
 /**
- * requireEventManager
- * :id is an EVENT id. Passes only if the user is the current president of ANY
- * club hosting that event. Today that is one club; with collaboration later,
- * every co-host's president can manage the event, with no code change.
+ * What may this user do with this event?
+ *  - "manager": current president of a host club that is still APPROVED (full control)
+ *  - "viewer":  the president a host club had when it was DISSOLVED (read-only history)
+ *  - null:      nothing
+ * Suspended clubs give no access either: their events are frozen and hidden.
  */
-export const requireEventManager = async (req: Request, res: Response, next: NextFunction): Promise<any> => {
-    try {
-        const eventId = Number(req.params.id);
+export const getEventAccess = async (eventId: number, userId: number | string): Promise<EventAccess> => {
+    const manager = await pool.query(
+        `SELECT 1
+         FROM event_clubs ec
+         JOIN clubs c ON c.id = ec.club_id AND c.status = 'approved'
+         JOIN club_leaderships l
+           ON l.club_id = ec.club_id AND l.user_id = $2 AND l.ended_at IS NULL
+         WHERE ec.event_id = $1`,
+        [eventId, userId]
+    );
+    if (manager.rows.length > 0) return "manager";
 
-        if (!Number.isInteger(eventId)) {
-            return res.status(400).json({ success: false, message: "Invalid event id" });
-        }
+    // The dissolution sets the leadership's ended_at to exactly clubs.dissolved_at,
+    // so equality identifies "the president at the time", not earlier presidents.
+    const viewer = await pool.query(
+        `SELECT 1
+         FROM event_clubs ec
+         JOIN clubs c ON c.id = ec.club_id AND c.status = 'dissolved'
+         JOIN club_leaderships l
+           ON l.club_id = c.id AND l.user_id = $2 AND l.ended_at = c.dissolved_at
+         WHERE ec.event_id = $1`,
+        [eventId, userId]
+    );
+    return viewer.rows.length > 0 ? "viewer" : null;
+};
 
-        const exists = await pool.query("SELECT 1 FROM events WHERE id = $1", [eventId]);
-        if (exists.rows.length === 0) {
-            return res.status(404).json({ success: false, message: "Event not found" });
-        }
+const eventGate = (allowViewer: boolean) =>
+    async (req: Request, res: Response, next: NextFunction): Promise<any> => {
+        try {
+            const eventId = Number(req.params.id);
 
-        const result = await pool.query(
-            `SELECT 1
-             FROM event_clubs ec
-             JOIN club_leaderships l
-               ON l.club_id = ec.club_id AND l.user_id = $2 AND l.ended_at IS NULL
-             WHERE ec.event_id = $1`,
-            [eventId, req.user!.id]
-        );
+            if (!Number.isInteger(eventId)) {
+                return res.status(400).json({ success: false, message: "Invalid event id" });
+            }
 
-        if (result.rows.length === 0) {
+            const exists = await pool.query("SELECT 1 FROM events WHERE id = $1", [eventId]);
+            if (exists.rows.length === 0) {
+                return res.status(404).json({ success: false, message: "Event not found" });
+            }
+
+            const access = await getEventAccess(eventId, req.user!.id);
+
+            if (access === "manager" || (allowViewer && access === "viewer")) {
+                return next();
+            }
+
             return res.status(403).json({
                 success: false,
-                message: "Only the president of the hosting club can manage this event."
+                message: access === "viewer"
+                    ? "This event's club has been dissolved, so it can only be viewed."
+                    : "Only the president of an active hosting club can manage this event."
+            });
+        } catch (error) {
+            console.error("[Event Access Check Error]", error);
+            return res.status(500).json({
+                success: false,
+                message: "Could not verify your permission. Please try again."
             });
         }
+    };
 
-        next();
-    } catch (error) {
-        console.error("[Event Manager Check Error]", error);
-        return res.status(500).json({
-            success: false,
-            message: "Could not verify your permission. Please try again."
-        });
-    }
-};
+/** Full control: current president of an approved host club. */
+export const requireEventManager = eventGate(false);
+
+/** Read-only routes: managers AND the president of a dissolved host club. */
+export const requireEventViewer = eventGate(true);

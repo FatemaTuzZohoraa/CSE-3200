@@ -87,7 +87,7 @@ export const MyEventRegistrationsPage = () => {
   };
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="my-event-registrations-page" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-amber-200/60 pb-4">
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900 flex items-center space-x-2 font-serif">
@@ -98,6 +98,7 @@ export const MyEventRegistrationsPage = () => {
         </div>
 
         <button
+          data-testid="my-registrations-refresh"
           onClick={load}
           className="flex items-center space-x-1.5 px-3 py-1.5 bg-white text-stone-700 border border-amber-200 rounded-xl text-xs font-semibold hover:bg-amber-50 self-start sm:self-auto transition-colors"
         >
@@ -107,7 +108,7 @@ export const MyEventRegistrationsPage = () => {
       </div>
 
       {error && (
-        <div className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+        <div data-testid="my-registrations-error" className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
           <span>{error}</span>
         </div>
@@ -118,7 +119,7 @@ export const MyEventRegistrationsPage = () => {
       )}
 
       {!isLoading && !error && registrations.length === 0 && (
-        <div className="glass-panel p-8 rounded-2xl text-center text-stone-500 text-sm space-y-2">
+        <div data-testid="my-registrations-empty" className="glass-panel p-8 rounded-2xl text-center text-stone-500 text-sm space-y-2">
           <p>You have not registered for any event yet.</p>
           <Link to="/events" className="font-bold text-amber-800 hover:underline">
             Browse upcoming events
@@ -132,7 +133,7 @@ export const MyEventRegistrationsPage = () => {
           const canOpen = r.event_status !== "cancelled" && events.some((e) => String(e.id) === String(r.event_id));
 
           return (
-            <div key={r.id} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
+            <div key={r.id} data-testid={`my-reg-${r.id}`} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="font-bold text-stone-900 text-sm font-serif">{r.title}</h3>
@@ -172,7 +173,13 @@ export const MyEventRegistrationsPage = () => {
                   )}
                 </div>
               )}
-
+              {r.event_status === "cancelled" && (
+                <p data-testid={`my-reg-cancelled-note-${r.id}`} className="text-[11px] text-red-900 bg-red-50 border border-red-200 rounded-lg p-2">
+                  {r.cancellation_reason === "club_dissolved"
+                    ? "This event has been cancelled because its organizing club has been dissolved."
+                    : "This event was cancelled by its organizers."}
+                </p>
+              )}
               {r.status === "pending_payment" && r.payment_status === "failed" && r.event_status !== "cancelled" && (
                 <p className="text-[11px] text-orange-900">
                   Open the event and send new payment details to keep your seat.
@@ -182,6 +189,7 @@ export const MyEventRegistrationsPage = () => {
               <div className="flex flex-wrap gap-2 pt-1">
                 {(r.status === "registered" || r.status === "attended") && (
                   <button
+                    data-testid={`my-reg-view-pass-${r.id}`}
                     onClick={() => setSelectedTicket(r)}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-800 text-white shadow-sm transition-all"
                   >
@@ -192,6 +200,7 @@ export const MyEventRegistrationsPage = () => {
 
                 {r.status === "attended" && (
                   <button
+                    data-testid={`my-reg-certificate-${r.id}`}
                     onClick={() => downloadCertificate(r)}
                     disabled={downloadingCertId === r.id}
                     className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-all disabled:opacity-50"
@@ -205,6 +214,7 @@ export const MyEventRegistrationsPage = () => {
 
                 {canOpen && (
                   <button
+                    data-testid={`my-reg-view-details-${r.id}`}
                     onClick={() => openDetails(r.event_id)}
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-stone-800 border border-amber-300 hover:bg-amber-50 transition-all"
                   >

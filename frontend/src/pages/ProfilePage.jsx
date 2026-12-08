@@ -34,9 +34,9 @@ const StatusBadge = ({ status }) => (
   </span>
 );
 
-const msgBox = (msg) =>
+const msgBox = (msg, testId) =>
   msg?.text ? (
-    <div className={`flex items-start gap-2 p-3 rounded-xl text-xs border ${
+    <div data-testid={testId} className={`flex items-start gap-2 p-3 rounded-xl text-xs border ${
       msg.type === "ok"
         ? "bg-amber-50 border-amber-300 text-amber-900"
         : "bg-orange-100/70 border-orange-300 text-orange-950"
@@ -137,7 +137,7 @@ export const ProfilePage = () => {
   const privateAch   = (achievements || []).filter((a) => a.status !== "verified");
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="profile-page" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header */}
       <div className="border-b border-amber-200/60 pb-4">
         <h1 className="text-2xl font-extrabold text-stone-900 flex items-center gap-2 font-serif">
@@ -268,6 +268,7 @@ export const ProfilePage = () => {
         </h2>
         <form onSubmit={handleNameSave} className="space-y-3">
           <input
+            data-testid="profile-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -275,8 +276,9 @@ export const ProfilePage = () => {
             placeholder="Your name"
             required
           />
-          {msgBox(nameMsg)}
+          {msgBox(nameMsg, "profile-name-msg")}
           <button
+            data-testid="profile-name-save"
             type="submit"
             disabled={nameLoading}
             className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-700 to-orange-700 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xs rounded-xl shadow-md transition-all disabled:opacity-50"
@@ -294,14 +296,15 @@ export const ProfilePage = () => {
         </h2>
         <form onSubmit={handlePasswordChange} className="space-y-3">
           {[
-            { id: "cur-pass",  label: "Current Password",     value: currentPassword, setter: setCurrentPassword, autoComplete: "current-password" },
-            { id: "new-pass",  label: "New Password",          value: newPassword,     setter: setNewPassword,     autoComplete: "new-password" },
-            { id: "conf-pass", label: "Confirm New Password",  value: confirmPassword, setter: setConfirmPassword, autoComplete: "new-password" },
-          ].map(({ id, label, value, setter, autoComplete }) => (
+            { id: "cur-pass",  label: "Current Password",     value: currentPassword, setter: setCurrentPassword, autoComplete: "current-password", testId: "profile-current-password" },
+            { id: "new-pass",  label: "New Password",          value: newPassword,     setter: setNewPassword,     autoComplete: "new-password", testId: "profile-new-password" },
+            { id: "conf-pass", label: "Confirm New Password",  value: confirmPassword, setter: setConfirmPassword, autoComplete: "new-password", testId: "profile-confirm-password" },
+          ].map(({ id, label, value, setter, autoComplete, testId }) => (
             <div key={id}>
               <label htmlFor={id} className="block text-xs font-semibold text-stone-700 mb-1">{label}</label>
               <PasswordInput
                 id={id}
+                data-testid={testId}
                 value={value}
                 onChange={(e) => setter(e.target.value)}
                 autoComplete={autoComplete}
@@ -309,8 +312,9 @@ export const ProfilePage = () => {
               />
             </div>
           ))}
-          {msgBox(pwMsg)}
+          {msgBox(pwMsg, "profile-password-msg")}
           <button
+            data-testid="profile-password-submit"
             type="submit"
             disabled={pwLoading}
             className="flex items-center gap-2 px-4 py-2 bg-stone-800 hover:bg-stone-900 text-white font-bold text-xs rounded-xl shadow-md transition-all disabled:opacity-50"

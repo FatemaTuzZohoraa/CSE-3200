@@ -31,7 +31,7 @@ export const NotificationDrawer = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs">
+    <div data-testid="notification-drawer" className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-xs">
       <div className="w-full max-w-sm bg-white border-l border-slate-200 h-full shadow-2xl flex flex-col justify-between">
         
         {/* Drawer Header */}
@@ -41,6 +41,7 @@ export const NotificationDrawer = () => {
             <h3 className="font-bold text-sm text-slate-900">Notifications & Alerts</h3>
           </div>
           <button
+            data-testid="notification-close"
             onClick={() => setIsNotificationDrawerOpen(false)}
             className="p-1 rounded-lg text-slate-400 hover:text-slate-800"
           >
@@ -53,6 +54,7 @@ export const NotificationDrawer = () => {
           <div className="flex justify-between items-center text-xs text-slate-500 border-b border-slate-100 pb-2">
             <span>Recent Updates</span>
             <button
+              data-testid="notification-mark-all"
               onClick={markNotificationsAsRead}
               className="text-cyan-700 font-semibold hover:underline flex items-center space-x-1"
             >
@@ -62,12 +64,14 @@ export const NotificationDrawer = () => {
           </div>
 
           {notifications.length === 0 && (
-            <p className="text-center text-xs text-slate-400 py-8">No notifications yet.</p>
+            <p data-testid="notification-empty" className="text-center text-xs text-slate-400 py-8">No notifications yet.</p>
           )}
 
           {notifications.map((n) => (
             <div
               key={n.id}
+              data-testid={`notification-${n.id}`}
+              data-read={n.read ? 'true' : 'false'}
               onClick={() => openNotification(n)}
               className={`p-3 rounded-xl border text-xs space-y-1 transition-all ${n.link ? 'cursor-pointer hover:border-cyan-400' : ''} ${
                 n.read ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-cyan-50/60 border-cyan-200 text-slate-800'

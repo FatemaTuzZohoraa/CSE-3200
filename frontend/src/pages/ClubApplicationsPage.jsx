@@ -55,7 +55,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
   };
 
   return (
-    <div className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
+    <div data-testid={`application-card-${application.id}`} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-bold text-stone-900 text-sm font-serif">{application.applicant_name}</h3>
@@ -126,7 +126,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
       )}
 
       {error && (
-        <div className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+        <div data-testid={`application-error-${application.id}`} className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
           <span>{error}</span>
         </div>
@@ -137,6 +137,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
           {hasPayment && (
             <label className="flex items-start gap-2 text-xs text-stone-700 cursor-pointer pt-2">
               <input
+                data-testid={`application-payment-verified-${application.id}`}
                 type="checkbox"
                 checked={verified}
                 onChange={(e) => setVerified(e.target.checked)}
@@ -155,6 +156,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
           {!showReject ? (
             <div className="flex flex-wrap gap-2">
               <button
+                data-testid={`application-approve-${application.id}`}
                 onClick={() => decide("approve", hasPayment ? { payment_verified: true } : {})}
                 disabled={busy || (hasPayment && !verified)}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
@@ -163,6 +165,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
               </button>
 
               <button
+                data-testid={`application-reject-${application.id}`}
                 onClick={() => setShowReject(true)}
                 disabled={busy}
                 className="px-4 py-2 rounded-xl text-xs font-bold bg-orange-50 hover:bg-orange-100 text-orange-900 border border-orange-200 transition-all disabled:opacity-50"
@@ -173,6 +176,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
           ) : (
             <div className="space-y-2">
               <textarea
+                data-testid={`application-reject-reason-${application.id}`}
                 rows={2}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
@@ -181,6 +185,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
               />
               <div className="flex gap-2">
                 <button
+                  data-testid={`application-reject-confirm-${application.id}`}
                   onClick={() => decide("reject", { comment: rejectReason })}
                   disabled={busy || !rejectReason.trim()}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-orange-700 hover:bg-orange-800 text-white transition-all disabled:opacity-50"
@@ -188,6 +193,7 @@ const ApplicationCard = ({ application, clubId, onChanged }) => {
                   {busy ? "Working..." : "Confirm rejection"}
                 </button>
                 <button
+                  data-testid={`application-reject-cancel-${application.id}`}
                   onClick={() => setShowReject(false)}
                   disabled={busy}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-stone-700 border border-amber-200"
@@ -310,7 +316,7 @@ export const ClubApplicationsPage = () => {
   }
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main data-testid="club-applications-page" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="border-b border-amber-200/60 pb-4">
         <h1 className="text-2xl font-extrabold text-stone-900 flex items-center space-x-2 font-serif">
           <Crown className="w-5 h-5 text-amber-700" />
@@ -325,14 +331,14 @@ export const ClubApplicationsPage = () => {
 
         <form onSubmit={saveSettings} className="space-y-3 text-xs text-stone-700">
           {settingsError && (
-            <div className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950">
+            <div data-testid="club-applications-settings-error" className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
               <span>{settingsError}</span>
             </div>
           )}
 
           {settingsMessage && (
-            <div className="flex items-start space-x-2 p-2.5 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950">
+            <div data-testid="club-applications-settings-msg" className="flex items-start space-x-2 p-2.5 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950">
               <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" />
               <span>{settingsMessage}</span>
             </div>
@@ -342,6 +348,7 @@ export const ClubApplicationsPage = () => {
             <div>
               <label className="font-semibold mb-1 block">Fee (BDT), 0 = free</label>
               <input
+                data-testid="club-applications-fee"
                 type="number"
                 min="0"
                 step="1"
@@ -354,6 +361,7 @@ export const ClubApplicationsPage = () => {
             <div>
               <label className="font-semibold mb-1 block">bKash number (leave empty for cash only)</label>
               <input
+                data-testid="club-applications-bkash"
                 type="tel"
                 value={bkashNumber}
                 onChange={(e) => setBkashNumber(e.target.value)}
@@ -368,6 +376,7 @@ export const ClubApplicationsPage = () => {
           </p>
 
           <button
+            data-testid="club-applications-settings-save"
             type="submit"
             disabled={isSaving}
             className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 text-white shadow-md transition-all disabled:opacity-60 flex items-center gap-1.5"
@@ -384,6 +393,7 @@ export const ClubApplicationsPage = () => {
           {TABS.map((t) => (
             <button
               key={t.key}
+              data-testid={`club-applications-tab-${t.key}`}
               onClick={() => setTab(t.key)}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                 tab === t.key
@@ -397,7 +407,7 @@ export const ClubApplicationsPage = () => {
         </div>
 
         {listError && (
-          <div className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+          <div data-testid="club-applications-list-error" className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
             <span>{listError}</span>
           </div>
@@ -408,7 +418,7 @@ export const ClubApplicationsPage = () => {
         )}
 
         {!isLoading && !listError && applications.length === 0 && (
-          <div className="glass-panel p-8 rounded-2xl text-center text-stone-500 text-sm">
+          <div data-testid="club-applications-empty" className="glass-panel p-8 rounded-2xl text-center text-stone-500 text-sm">
             No {tab === "all" ? "" : tab} applications.
           </div>
         )}

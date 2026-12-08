@@ -94,7 +94,7 @@ export const ClubDetailsPage = () => {
   const logoSrc = resolveAssetUrl(club.logo_url);
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main data-testid="club-details-page" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div>
         <button
           onClick={() => navigate(-1)}
@@ -120,7 +120,7 @@ export const ClubDetailsPage = () => {
               <span className="inline-block px-2.5 py-0.5 rounded-lg bg-fall-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
                 {club.category}
               </span>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white font-serif drop-shadow">
+              <h1 data-testid="club-details-name" className="text-2xl sm:text-3xl font-extrabold text-white font-serif drop-shadow">
                 {club.name}
               </h1>
             </div>

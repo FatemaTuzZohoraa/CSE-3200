@@ -224,6 +224,8 @@ router.get("/", async (req: Request, res: Response): Promise<any> => {
                     c.advisor_name, c.advisor_email, c.advisor_department, c.created_at,
                     (SELECT COUNT(*)::int FROM club_members m
                       WHERE m.club_id = c.id AND m.left_at IS NULL) AS members_count,
+                    (SELECT COUNT(*)::int FROM achievements a
+                      WHERE a.club_id = c.id AND a.status = 'verified') AS achievements_count,
                     (SELECT COUNT(*)::int FROM events e
                       JOIN event_clubs ec ON ec.event_id = e.id
                       WHERE ec.club_id = c.id AND e.status = 'published' AND e.end_at >= NOW()) AS upcoming_events_count,
@@ -232,7 +234,7 @@ router.get("/", async (req: Request, res: Response): Promise<any> => {
                       WHERE l.club_id = c.id AND l.ended_at IS NULL LIMIT 1) AS president_name
              FROM clubs c
              WHERE ${conditions.join(" AND ")}
-             ORDER BY c.created_at DESC`,
+             ORDER BY achievements_count DESC, members_count DESC, c.name ASC`,
             values
         );
 

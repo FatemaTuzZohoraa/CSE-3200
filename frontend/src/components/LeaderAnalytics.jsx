@@ -27,9 +27,9 @@ export const LeaderAnalytics = () => {
   if (clubs.length === 0) return null;
 
   return (
-    <section className="space-y-6">
+    <section data-testid="leader-analytics" className="space-y-6">
       {clubs.map(({ club, stats, events, memberGrowth }) => (
-        <div key={club.id} className="space-y-4">
+        <div key={club.id} data-testid={`leader-club-${club.id}`} className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-bold text-stone-900 font-serif flex items-center gap-2">
               <Crown className="w-4 h-4 text-amber-700" />
@@ -46,7 +46,7 @@ export const LeaderAnalytics = () => {
               ["Pending applications", stats.pending_applications],
               ["Events hosted", stats.events]
             ].map(([label, value]) => (
-              <div key={label} className="glass-panel rounded-xl border-stone-200 bg-white p-3">
+              <div key={label} data-testid={`leader-stat-${label.toLowerCase().replace(/\s+/g, "-")}`} className="glass-panel rounded-xl border-stone-200 bg-white p-3">
                 <p className="text-xl font-extrabold text-stone-900 font-serif">{value}</p>
                 <p className="text-[11px] text-stone-500">{label}</p>
               </div>
@@ -54,7 +54,7 @@ export const LeaderAnalytics = () => {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <ChartCard title="New members per month">
+            <ChartCard testId="leader-chart-member-growth" title="New members per month">
               <BarChart data={memberGrowth}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e7d9c4" />
                 <XAxis dataKey="label" tick={{ fontSize: 10 }} />
@@ -64,7 +64,7 @@ export const LeaderAnalytics = () => {
               </BarChart>
             </ChartCard>
 
-            <ChartCard title="Event registrations vs attendance" empty={events.length === 0}>
+            <ChartCard testId="leader-chart-events" title="Event registrations vs attendance" empty={events.length === 0}>
               <BarChart data={events}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e7d9c4" />
                 <XAxis dataKey="title" tick={{ fontSize: 9 }} tickFormatter={(t) => (t.length > 12 ? `${t.slice(0, 11)}…` : t)} />
@@ -95,14 +95,14 @@ export const RecommendedEvents = () => {
   if (events === null) return null;
 
   return (
-    <section className="space-y-3">
+    <section data-testid="recommended-events" className="space-y-3">
       <h2 className="font-bold text-stone-900 font-serif flex items-center gap-2">
         <Sparkles className="w-4 h-4 text-amber-700" />
         Recommended for you
       </h2>
 
       {events.length === 0 ? (
-        <div className="glass-panel p-6 rounded-2xl text-center text-stone-500 text-xs">
+        <div data-testid="recommended-events-empty" className="glass-panel p-6 rounded-2xl text-center text-stone-500 text-xs">
           No upcoming events to suggest right now. Join a club to get better suggestions.
         </div>
       ) : (
@@ -110,6 +110,7 @@ export const RecommendedEvents = () => {
           {events.map((e) => (
             <Link
               key={e.id}
+              data-testid={`recommended-event-${e.id}`}
               to="/events"
               className="glass-panel rounded-2xl border-stone-200 bg-white p-4 space-y-1.5 hover:border-amber-400 transition-all"
             >

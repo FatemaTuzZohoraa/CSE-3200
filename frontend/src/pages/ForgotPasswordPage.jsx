@@ -87,13 +87,13 @@ export const ForgotPasswordPage = () => {
       }
     >
       {step === "done" ? (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
+        <div data-testid="forgot-done" className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
           <p className="font-bold">Password updated!</p>
           <p>Your password has been reset. Redirecting you to the login page...</p>
         </div>
       ) : step === "request" ? (
         <form onSubmit={handleRequestOtp} className="space-y-4">
-          <AuthAlert>{error}</AuthAlert>
+          <AuthAlert testId="forgot-error">{error}</AuthAlert>
 
           <div>
             <label className="text-stone-700 font-semibold mb-1 block text-xs">
@@ -102,6 +102,7 @@ export const ForgotPasswordPage = () => {
             <div className="relative">
               <GraduationCap className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-amber-700" />
               <input
+                data-testid="forgot-email"
                 type="email"
                 required
                 autoComplete="email"
@@ -113,7 +114,7 @@ export const ForgotPasswordPage = () => {
             </div>
           </div>
 
-          <AuthSubmitButton isSubmitting={isSubmitting}>
+          <AuthSubmitButton isSubmitting={isSubmitting} testId="forgot-submit">
             <KeyRound className="w-4 h-4" />
             <span>Send OTP to EduMail</span>
           </AuthSubmitButton>
@@ -124,7 +125,7 @@ export const ForgotPasswordPage = () => {
         </form>
       ) : (
         <form onSubmit={handleResetWithOtp} className="space-y-4">
-          <AuthAlert>{error}</AuthAlert>
+          <AuthAlert testId="forgot-error">{error}</AuthAlert>
 
           <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1">
             <p className="font-bold flex items-center gap-1.5">
@@ -153,6 +154,7 @@ export const ForgotPasswordPage = () => {
               6-Digit OTP *
             </label>
             <input
+              data-testid="forgot-otp"
               type="text"
               inputMode="numeric"
               maxLength={6}
@@ -169,6 +171,7 @@ export const ForgotPasswordPage = () => {
               New Password *
             </label>
             <PasswordInput
+              data-testid="forgot-new-password"
               required
               minLength={6}
               autoComplete="new-password"
@@ -183,6 +186,7 @@ export const ForgotPasswordPage = () => {
               Confirm Password *
             </label>
             <PasswordInput
+              data-testid="forgot-confirm-password"
               required
               minLength={6}
               autoComplete="new-password"
@@ -192,7 +196,7 @@ export const ForgotPasswordPage = () => {
             />
           </div>
 
-          <AuthSubmitButton isSubmitting={isSubmitting}>
+          <AuthSubmitButton isSubmitting={isSubmitting} testId="forgot-reset-submit">
             <ShieldCheck className="w-4 h-4" />
             <span>Reset Password</span>
           </AuthSubmitButton>

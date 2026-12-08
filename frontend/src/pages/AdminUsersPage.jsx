@@ -58,7 +58,7 @@ export const AdminUsersPage = () => {
   const totalPages = Math.ceil(total / 50);
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="admin-users-page" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="border-b border-amber-200/60 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900 flex items-center gap-2 font-serif">
@@ -66,16 +66,17 @@ export const AdminUsersPage = () => {
           </h1>
           <p className="text-xs text-stone-500 mt-1">Manage user roles — promote students to Admin (DSW) or demote back.</p>
         </div>
-        <button onClick={load} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-stone-700 border border-amber-200 rounded-xl text-xs font-semibold hover:bg-amber-50 transition-colors">
+        <button data-testid="admin-users-refresh" onClick={load} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-stone-700 border border-amber-200 rounded-xl text-xs font-semibold hover:bg-amber-50 transition-colors">
           <RefreshCw className="w-3.5 h-3.5 text-amber-700" /> Refresh
         </button>
       </div>
 
       {/* Search */}
-      <form onSubmit={handleSearch} className="flex gap-2">
+      <form data-testid="admin-users-search-form" onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400" />
           <input
+            data-testid="admin-users-search"
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -83,16 +84,16 @@ export const AdminUsersPage = () => {
             className="w-full pl-9 pr-3 py-2.5 bg-white border border-amber-200 rounded-xl text-sm text-stone-800 focus:outline-none focus:border-amber-500"
           />
         </div>
-        <button type="submit" className="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs rounded-xl transition-colors">Search</button>
+        <button data-testid="admin-users-search-submit" type="submit" className="px-4 py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs rounded-xl transition-colors">Search</button>
       </form>
 
       {error && (
-        <div className="flex items-start gap-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+        <div data-testid="admin-users-error" className="flex items-start gap-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0 text-orange-700" /> {error}
         </div>
       )}
       {actionMsg && (
-        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-xs font-semibold">{actionMsg}</div>
+        <div data-testid="admin-users-message" className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-xs font-semibold">{actionMsg}</div>
       )}
 
       <div className="glass-panel rounded-2xl bg-white overflow-hidden">
@@ -112,7 +113,7 @@ export const AdminUsersPage = () => {
             </thead>
             <tbody>
               {users.map((u) => (
-                <tr key={u.id} className="border-b border-amber-100 last:border-0 hover:bg-amber-50/30 transition-colors">
+                <tr key={u.id} data-testid={`admin-user-${u.id}`} className="border-b border-amber-100 last:border-0 hover:bg-amber-50/30 transition-colors">
                   <td className="px-4 py-3 font-semibold text-stone-900">{u.name}</td>
                   <td className="px-4 py-3 text-stone-500 hidden sm:table-cell">{u.email}</td>
                   <td className="px-4 py-3">
@@ -127,6 +128,7 @@ export const AdminUsersPage = () => {
                   <td className="px-4 py-3 text-right">
                     {u.role === "student" ? (
                       <button
+                        data-testid={`admin-user-make-admin-${u.id}`}
                         onClick={() => changeRole(u.id, "admin")}
                         disabled={acting === u.id}
                         className="flex items-center gap-1 ml-auto px-2.5 py-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold rounded-lg text-[10px] disabled:opacity-50 transition-colors"
@@ -135,6 +137,7 @@ export const AdminUsersPage = () => {
                       </button>
                     ) : (
                       <button
+                        data-testid={`admin-user-make-student-${u.id}`}
                         onClick={() => changeRole(u.id, "student")}
                         disabled={acting === u.id}
                         className="flex items-center gap-1 ml-auto px-2.5 py-1.5 bg-stone-700 hover:bg-stone-800 text-white font-bold rounded-lg text-[10px] disabled:opacity-50 transition-colors"

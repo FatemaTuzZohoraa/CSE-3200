@@ -83,7 +83,7 @@ export const CreateEventModal = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto">
+    <div data-testid="create-event-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-xl bg-[#FAF5EF] border border-amber-200/80 rounded-2xl shadow-2xl overflow-hidden my-8">
 
         {/* Header */}
@@ -93,6 +93,7 @@ export const CreateEventModal = () => {
             <h3 className="text-base font-bold text-stone-900 font-serif">Create New Event</h3>
           </div>
           <button
+            data-testid="create-event-close"
             onClick={closeModal}
             className="p-1.5 rounded-full bg-amber-200/60 text-stone-700 hover:bg-amber-300/80 transition-all"
           >
@@ -102,15 +103,15 @@ export const CreateEventModal = () => {
 
         <div className="p-6 text-xs text-stone-700">
           {error && (
-            <div className="mb-4 bg-red-50 border border-red-200 text-red-700 rounded-xl p-3">
+            <div data-testid="create-event-error" className="mb-4 bg-red-50 border border-red-200 text-red-700 rounded-xl p-3">
               {error}
             </div>
           )}
 
           {isLoadingClubs ? (
-            <p className="text-stone-500">Loading your clubs...</p>
+            <p data-testid="create-event-loading" className="text-stone-500">Loading your clubs...</p>
           ) : myClubs.length === 0 ? (
-            <p className="leading-relaxed">
+            <p data-testid="create-event-no-clubs" className="leading-relaxed">
               You can only create events for an approved club where you are the president.
               Submit a club and wait for DSW approval first.
             </p>
@@ -119,6 +120,7 @@ export const CreateEventModal = () => {
               <div>
                 <label className="text-stone-700 font-semibold mb-1 block">Event Title</label>
                 <input
+                  data-testid="create-event-title"
                   type="text"
                   required
                   value={formData.title}
@@ -132,6 +134,7 @@ export const CreateEventModal = () => {
                 <div>
                   <label className="text-stone-700 font-semibold mb-1 block">Hosting Club</label>
                   <select
+                    data-testid="create-event-club"
                     required
                     value={formData.clubId}
                     onChange={(e) => setFormData({ ...formData, clubId: e.target.value })}
@@ -148,6 +151,7 @@ export const CreateEventModal = () => {
                 <div>
                   <label className="text-stone-700 font-semibold mb-1 block">Fee (BDT, 0 = free)</label>
                   <input
+                    data-testid="create-event-fee"
                     type="number"
                     min="0"
                     value={formData.fee}
@@ -161,6 +165,7 @@ export const CreateEventModal = () => {
                 <div>
                   <label className="text-stone-700 font-semibold mb-1 block">Starts</label>
                   <input
+                    data-testid="create-event-start"
                     type="datetime-local"
                     required
                     value={formData.startAt}
@@ -172,6 +177,7 @@ export const CreateEventModal = () => {
                 <div>
                   <label className="text-stone-700 font-semibold mb-1 block">Ends</label>
                   <input
+                    data-testid="create-event-end"
                     type="datetime-local"
                     required
                     value={formData.endAt}
@@ -184,6 +190,7 @@ export const CreateEventModal = () => {
               <div>
                 <label className="text-stone-700 font-semibold mb-1 block">Who can register?</label>
                 <select
+                  data-testid="create-event-audience"
                   value={formData.audience}
                   onChange={(e) => setFormData({ ...formData, audience: e.target.value })}
                   className={inputClass}
@@ -197,6 +204,7 @@ export const CreateEventModal = () => {
                 <div>
                   <label className="text-stone-700 font-semibold mb-1 block">Registration Closes</label>
                   <input
+                    data-testid="create-event-deadline"
                     type="datetime-local"
                     required
                     value={formData.registrationDeadline}
@@ -208,6 +216,7 @@ export const CreateEventModal = () => {
                 <div>
                   <label className="text-stone-700 font-semibold mb-1 block">Max Participants (optional)</label>
                   <input
+                    data-testid="create-event-capacity"
                     type="number"
                     min="1"
                     value={formData.capacity}
@@ -221,6 +230,7 @@ export const CreateEventModal = () => {
               <div>
                 <label className="text-stone-700 font-semibold mb-1 block">Venue</label>
                 <input
+                  data-testid="create-event-venue"
                   type="text"
                   required
                   value={formData.venue}
@@ -233,6 +243,7 @@ export const CreateEventModal = () => {
               <div>
                 <label className="text-stone-700 font-semibold mb-1 block">Event Poster (optional)</label>
                 <input
+                  data-testid="create-event-poster"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   onChange={(e) => {
@@ -253,6 +264,7 @@ export const CreateEventModal = () => {
               <div>
                 <label className="text-stone-700 font-semibold mb-1 block">Event Description</label>
                 <textarea
+                  data-testid="create-event-description"
                   rows={3}
                   required
                   value={formData.description}
@@ -263,6 +275,7 @@ export const CreateEventModal = () => {
               </div>
 
               <button
+                data-testid="create-event-submit"
                 type="submit"
                 disabled={isSubmitting}
                 className="w-full py-3 bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white font-bold text-xs rounded-xl shadow-md transition-all disabled:opacity-60"

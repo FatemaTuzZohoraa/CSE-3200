@@ -1,7 +1,7 @@
 import express, { Request, Response } from "express";
 import pool from "../db";
 import { authenticate } from "../middleware/auth";
-import { requireEventManager } from "../middleware/clubAuth";
+import { requireEventManager, requireEventViewer } from "../middleware/clubAuth";
 import { posterUploadMiddleware, savePoster, removePoster } from "../storage/posterStorage";
 import { notify, notifyClubMembers, notifyRegistrant } from "../realtime";
 
@@ -34,7 +34,7 @@ const EVENT_COLUMNS = `
     e.id, e.title, e.description, e.image_url, e.venue,
     e.start_at, e.end_at, e.registration_deadline,
     e.capacity, e.fee::float8 AS fee, (e.fee > 0) AS is_paid,
-    e.audience, e.status, e.created_at,
+    e.audience, e.status, e.cancellation_reason, e.created_at,
     (SELECT COUNT(*)::int FROM event_registrations r
       WHERE r.event_id = e.id
         AND r.status IN ('pending_payment', 'registered', 'attended')) AS registered_count,
@@ -45,7 +45,7 @@ const EVENT_COLUMNS = `
     (SELECT COALESCE(json_agg(json_build_object(
                 'id', c.id, 'name', c.name, 'logo_url', c.logo_url, 'is_primary', ec.is_primary)), '[]'::json)
        FROM event_clubs ec JOIN clubs c ON c.id = ec.club_id
-      WHERE ec.event_id = e.id) AS clubs,
+      WHERE ec.event_id = e.id AND c.status <> 'dissolved') AS clubs,
     (SELECT r.status FROM event_registrations r
       WHERE r.event_id = e.id AND r.user_id = $1) AS my_registration_status,
     EXISTS (SELECT 1 FROM event_clubs ec
@@ -372,18 +372,33 @@ router.get("/", authenticate, async (req: Request, res: Response): Promise<any> 
     }
 });
 
-/** GET /api/events/managed: every event (any status) of the clubs I currently lead. */
+/**
+ * GET /api/events/managed
+ * Events of clubs I currently lead (approved clubs only), PLUS events of a club that was
+ * dissolved while I was its president (read-only history). `can_manage` tells them apart.
+ */
 router.get("/managed", authenticate, async (req: Request, res: Response): Promise<any> => {
     try {
         const result = await pool.query(
             `SELECT ${EVENT_COLUMNS},
                     (SELECT COUNT(*)::int FROM payments p
                        JOIN event_registrations r ON r.id = p.registration_id
-                      WHERE r.event_id = e.id AND p.status = 'pending') AS pending_payments
+                      WHERE r.event_id = e.id AND p.status = 'pending') AS pending_payments,
+                    EXISTS (SELECT 1 FROM event_clubs ec
+                              JOIN clubs c ON c.id = ec.club_id AND c.status = 'approved'
+                              JOIN club_leaderships l ON l.club_id = ec.club_id
+                               AND l.user_id = $1 AND l.ended_at IS NULL
+                             WHERE ec.event_id = e.id) AS can_manage
              FROM events e
              WHERE EXISTS (SELECT 1 FROM event_clubs ec
+                             JOIN clubs c ON c.id = ec.club_id AND c.status = 'approved'
                              JOIN club_leaderships l ON l.club_id = ec.club_id
                               AND l.user_id = $1 AND l.ended_at IS NULL
+                            WHERE ec.event_id = e.id)
+                OR EXISTS (SELECT 1 FROM event_clubs ec
+                             JOIN clubs c ON c.id = ec.club_id AND c.status = 'dissolved'
+                             JOIN club_leaderships l ON l.club_id = c.id
+                              AND l.user_id = $1 AND l.ended_at = c.dissolved_at
                             WHERE ec.event_id = e.id)
              ORDER BY e.start_at DESC`,
             [req.user!.id]
@@ -392,7 +407,7 @@ router.get("/managed", authenticate, async (req: Request, res: Response): Promis
         return res.json({
             success: true,
             message: `${result.rows.length} event(s) found`,
-            events: result.rows
+            events: result.rows.map((row: any) => ({ ...row, read_only: !row.can_manage }))
         });
     } catch (error) {
         console.error("[Managed Events Error]", error);
@@ -406,6 +421,7 @@ router.get("/my/registrations", authenticate, async (req: Request, res: Response
         const result = await pool.query(
             `SELECT r.id, r.status, r.registered_at,
                     e.id AS event_id, e.title, e.venue, e.start_at, e.status AS event_status,
+                    e.cancellation_reason,
                     e.fee::float8 AS fee, c.name AS club_name,
                     p.method AS payment_method, p.amount::float8 AS payment_amount,
                     p.status AS payment_status, p.transaction_id, p.review_note
@@ -873,12 +889,19 @@ router.patch("/:id", authenticate, requireEventManager, posterUploadMiddleware, 
 router.post("/:id/cancel", authenticate, requireEventManager, async (req: Request, res: Response): Promise<any> => {
     try {
         const result = await pool.query(
-            `UPDATE events SET status = 'cancelled' WHERE id = $1 AND status = 'published' RETURNING id`,
+            `UPDATE events
+             SET status = 'cancelled',
+                 cancellation_reason = 'organizer_cancelled'
+             WHERE id = $1 AND status = 'published'
+             RETURNING id`,
             [Number(req.params.id)]
         );
 
         if (result.rows.length === 0) {
-            return res.status(409).json({ success: false, message: "Only a published event can be cancelled." });
+            return res.status(409).json({
+                success: false,
+                message: "Only a published event can be cancelled."
+            });
         }
 
         return res.json({
@@ -887,12 +910,15 @@ router.post("/:id/cancel", authenticate, requireEventManager, async (req: Reques
         });
     } catch (error) {
         console.error("[Cancel Event Error]", error);
-        return res.status(500).json({ success: false, message: "Could not cancel the event. Please try again." });
+        return res.status(500).json({
+            success: false,
+            message: "Could not cancel the event. Please try again."
+        });
     }
 });
 
 /** GET /api/events/:id/registrations?status=all|pending_payment|registered|cancelled|attended */
-router.get("/:id/registrations", authenticate, requireEventManager, async (req: Request, res: Response): Promise<any> => {
+router.get("/:id/registrations", authenticate, requireEventViewer, async (req: Request, res: Response): Promise<any> => {
     try {
         const status = cleanText(req.query.status) || "all";
         const allowed = ["all", "pending_payment", "registered", "cancelled", "attended"];
@@ -1272,7 +1298,7 @@ router.post(
 );
 
 /** GET /api/events/:id/attendance  ->  summary counts for the event. */
-router.get("/:id/attendance", authenticate, requireEventManager, async (req: Request, res: Response): Promise<any> => {
+router.get("/:id/attendance", authenticate, requireEventViewer, async (req: Request, res: Response): Promise<any> => {
     try {
         const result = await pool.query(
             `SELECT COUNT(*) FILTER (WHERE status = 'attended')::int AS attended,

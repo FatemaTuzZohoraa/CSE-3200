@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, resolveAssetUrl } from "../lib/api";
 import { useApp } from "../context/AppContext";
+import { useConfirm } from "./ConfirmDialog";
 import {
   Building2,
   CheckCircle2,
@@ -32,6 +33,7 @@ const STATUS_BUCKETS = [
  */
 export const AdminClubReview = () => {
   const { reloadClubs } = useApp();
+  const confirm = useConfirm();
 
   const [mode, setMode] = useState("submissions"); // "submissions" | "deletions"
   const [statusBucket, setStatusBucket] = useState("pending");
@@ -139,13 +141,15 @@ export const AdminClubReview = () => {
       return;
     }
 
-    if (
-      decision === "approve" &&
-      !window.confirm(
-        `Permanently delete "${selectedDeletion.club_name}" and all its events, announcements, achievements, and memberships? This cannot be undone.`
-      )
-    ) {
-      return;
+    if (decision === "approve") {
+      const ok = await confirm({
+        title: "Permanently delete club",
+        message: `Permanently delete "${selectedDeletion.club_name}" and all its events, announcements, achievements, and memberships? This cannot be undone.`,
+        confirmLabel: "Delete club permanently",
+        cancelLabel: "Cancel",
+        danger: true,
+      });
+      if (!ok) return;
     }
 
     setIsActing(true);
@@ -171,7 +175,7 @@ export const AdminClubReview = () => {
   };
 
   return (
-    <section className="space-y-6">
+    <section data-testid="admin-review-page" className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-amber-200/60 pb-4">
         <div>
           <h2 className="text-2xl font-extrabold text-stone-900 flex items-center space-x-2 font-serif">
@@ -197,6 +201,7 @@ export const AdminClubReview = () => {
             User Roles
           </Link>
           <button
+            data-testid="admin-review-refresh"
             onClick={loadAll}
             className="flex items-center space-x-1.5 px-3 py-1.5 bg-white text-stone-700 border border-amber-200 rounded-xl text-xs font-semibold hover:bg-amber-50 transition-colors"
           >
@@ -209,6 +214,7 @@ export const AdminClubReview = () => {
       {/* Mode Switcher: Submissions vs Deletion Requests */}
       <div className="flex flex-wrap gap-2">
         <button
+          data-testid="admin-mode-submissions"
           onClick={() => setMode("submissions")}
           className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
             mode === "submissions"
@@ -221,6 +227,7 @@ export const AdminClubReview = () => {
         </button>
 
         <button
+          data-testid="admin-mode-deletions"
           onClick={() => setMode("deletions")}
           className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
             mode === "deletions"
@@ -238,6 +245,7 @@ export const AdminClubReview = () => {
         </button>
 
         <button
+          data-testid="admin-mode-handovers"
           onClick={() => setMode("handovers")}
           className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
             mode === "handovers"
@@ -256,14 +264,14 @@ export const AdminClubReview = () => {
       </div>
 
       {error && (
-        <div className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+        <div data-testid="admin-review-error" className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
           <span>{error}</span>
         </div>
       )}
 
       {actionMessage && (
-        <div className="flex items-start space-x-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 text-xs">
+        <div data-testid="admin-review-message" className="flex items-start space-x-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 text-xs">
           <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" />
           <span>{actionMessage}</span>
         </div>
@@ -276,6 +284,7 @@ export const AdminClubReview = () => {
             {STATUS_BUCKETS.map((b) => (
               <button
                 key={b.key}
+                data-testid={`admin-bucket-${b.key}`}
                 onClick={() => setStatusBucket(b.key)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
                   statusBucket === b.key
@@ -310,6 +319,7 @@ export const AdminClubReview = () => {
                 {clubs.map((club) => (
                   <button
                     key={club.id}
+                    data-testid={`admin-club-${club.id}`}
                     onClick={() => handleSelect(club.id)}
                     className={`w-full text-left p-4 rounded-xl border transition-all ${
                       selectedClubId === club.id
@@ -440,6 +450,7 @@ export const AdminClubReview = () => {
                     <h4 className="text-xs font-bold text-stone-900 font-serif">DSW Action</h4>
 
                     <textarea
+                      data-testid="admin-review-comment"
                       rows={3}
                       value={comment}
                       onChange={(e) => setComment(e.target.value)}
@@ -450,6 +461,7 @@ export const AdminClubReview = () => {
                     {detail.club.status === "pending" && (
                       <div className="flex flex-col sm:flex-row gap-3">
                         <button
+                          data-testid="admin-club-approve"
                           onClick={() => handleReviewAction("approve")}
                           disabled={isActing}
                           className="flex-1 py-2.5 bg-gradient-to-r from-amber-700 to-orange-700 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
@@ -459,6 +471,7 @@ export const AdminClubReview = () => {
                         </button>
 
                         <button
+                          data-testid="admin-club-reject"
                           onClick={() => handleReviewAction("reject")}
                           disabled={isActing}
                           className="flex-1 py-2.5 bg-stone-800 hover:bg-stone-900 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
@@ -471,6 +484,7 @@ export const AdminClubReview = () => {
 
                     {detail.club.status === "approved" && (
                       <button
+                        data-testid="admin-club-suspend"
                         onClick={() => handleReviewAction("suspend")}
                         disabled={isActing}
                         className="w-full py-2.5 bg-orange-800 hover:bg-orange-900 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
@@ -482,6 +496,7 @@ export const AdminClubReview = () => {
 
                     {detail.club.status === "suspended" && (
                       <button
+                        data-testid="admin-club-reactivate"
                         onClick={() => handleReviewAction("reactivate")}
                         disabled={isActing}
                         className="w-full py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
@@ -517,6 +532,7 @@ export const AdminClubReview = () => {
               {deletionRequests.map((req) => (
                 <button
                   key={req.id}
+                  data-testid={`admin-deletion-${req.id}`}
                   onClick={() => {
                     setSelectedDeletion(req);
                     setDeletionComment("");
@@ -591,6 +607,7 @@ export const AdminClubReview = () => {
                 <div className="space-y-3 pt-2 border-t border-amber-200/60">
                   <h4 className="text-xs font-bold text-stone-900 font-serif">DSW Decision Note</h4>
                   <textarea
+                    data-testid="admin-deletion-comment"
                     rows={3}
                     value={deletionComment}
                     onChange={(e) => setDeletionComment(e.target.value)}
@@ -600,6 +617,7 @@ export const AdminClubReview = () => {
 
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button
+                      data-testid="admin-deletion-approve"
                       onClick={() => handleDeletionDecision("approve")}
                       disabled={isActing}
                       className="flex-1 py-2.5 bg-red-700 hover:bg-red-800 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
@@ -609,6 +627,7 @@ export const AdminClubReview = () => {
                     </button>
 
                     <button
+                      data-testid="admin-deletion-reject"
                       onClick={() => handleDeletionDecision("reject")}
                       disabled={isActing}
                       className="flex-1 py-2.5 bg-stone-800 hover:bg-stone-900 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50"
@@ -643,6 +662,7 @@ export const AdminClubReview = () => {
               {handoverRequests.map((req) => (
                 <button
                   key={req.id}
+                  data-testid={`admin-handover-${req.id}`}
                   onClick={() => {
                     setSelectedHandover(req);
                     setHandoverComment("");
@@ -704,6 +724,7 @@ export const AdminClubReview = () => {
                 <div className="space-y-3 pt-2 border-t border-amber-200/60">
                   <h4 className="text-xs font-bold text-stone-900 font-serif">DSW Decision Note</h4>
                   <textarea
+                    data-testid="admin-handover-comment"
                     rows={3}
                     value={handoverComment}
                     onChange={(e) => setHandoverComment(e.target.value)}
@@ -713,6 +734,7 @@ export const AdminClubReview = () => {
 
                   <div className="flex flex-col sm:flex-row gap-3">
                     <button
+                      data-testid="admin-handover-approve"
                       onClick={async () => {
                         setIsActing(true);
                         setError("");
@@ -741,6 +763,7 @@ export const AdminClubReview = () => {
                     </button>
 
                     <button
+                      data-testid="admin-handover-reject"
                       onClick={async () => {
                         if (!handoverComment.trim() || handoverComment.trim().length < 3) {
                           setError("Please write a reason for declining this handover application.");

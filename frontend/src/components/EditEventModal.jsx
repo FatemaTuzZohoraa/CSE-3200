@@ -83,7 +83,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto">
+    <div data-testid="edit-event-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-xl bg-[#FAF5EF] border border-amber-200/80 rounded-2xl shadow-2xl overflow-hidden my-8">
         <div className="p-5 bg-amber-100/50 border-b border-amber-200/60 flex items-center justify-between">
           <div className="flex items-center space-x-2">
@@ -91,6 +91,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
             <h3 className="text-base font-bold text-stone-900 font-serif">Edit event</h3>
           </div>
           <button
+            data-testid="edit-event-close"
             onClick={onClose}
             className="p-1.5 rounded-full bg-amber-200/60 text-stone-700 hover:bg-amber-300/80 transition-all"
           >
@@ -100,11 +101,11 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs text-stone-700">
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3">{error}</div>
+            <div data-testid="edit-event-error" className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3">{error}</div>
           )}
 
           {locked && (
-            <div className="flex items-start gap-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950">
+            <div data-testid="edit-event-locked" className="flex items-start gap-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950">
               <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" />
               <span>
                 {event.registered_count} student(s) already registered, so the fee and audience are locked.
@@ -115,13 +116,14 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
 
           <div>
             <label className="font-semibold mb-1 block">Event title</label>
-            <input type="text" required value={form.title} onChange={set("title")} className={inputClass} />
+            <input data-testid="edit-event-title" type="text" required value={form.title} onChange={set("title")} className={inputClass} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="font-semibold mb-1 block">Fee (BDT, 0 = free)</label>
               <input
+                data-testid="edit-event-fee"
                 type="number"
                 min="0"
                 disabled={locked}
@@ -132,7 +134,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
             </div>
             <div>
               <label className="font-semibold mb-1 block">Who can register?</label>
-              <select disabled={locked} value={form.audience} onChange={set("audience")} className={inputClass}>
+              <select data-testid="edit-event-audience" disabled={locked} value={form.audience} onChange={set("audience")} className={inputClass}>
                 <option value="all_students">All RUET students</option>
                 <option value="members_only">Club members only</option>
               </select>
@@ -142,11 +144,11 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="font-semibold mb-1 block">Starts</label>
-              <input type="datetime-local" required value={form.startAt} onChange={set("startAt")} className={inputClass} />
+              <input data-testid="edit-event-start" type="datetime-local" required value={form.startAt} onChange={set("startAt")} className={inputClass} />
             </div>
             <div>
               <label className="font-semibold mb-1 block">Ends</label>
-              <input type="datetime-local" required value={form.endAt} onChange={set("endAt")} className={inputClass} />
+              <input data-testid="edit-event-end" type="datetime-local" required value={form.endAt} onChange={set("endAt")} className={inputClass} />
             </div>
           </div>
 
@@ -154,6 +156,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
             <div>
               <label className="font-semibold mb-1 block">Registration closes</label>
               <input
+                data-testid="edit-event-deadline"
                 type="datetime-local"
                 required
                 value={form.registrationDeadline}
@@ -164,6 +167,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
             <div>
               <label className="font-semibold mb-1 block">Max participants (optional)</label>
               <input
+                data-testid="edit-event-capacity"
                 type="number"
                 min="1"
                 value={form.capacity}
@@ -176,12 +180,12 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
 
           <div>
             <label className="font-semibold mb-1 block">Venue</label>
-            <input type="text" required value={form.venue} onChange={set("venue")} className={inputClass} />
+            <input data-testid="edit-event-venue" type="text" required value={form.venue} onChange={set("venue")} className={inputClass} />
           </div>
 
           <div>
             <label className="font-semibold mb-1 block">Description</label>
-            <textarea rows={3} value={form.description} onChange={set("description")} className={inputClass} />
+            <textarea data-testid="edit-event-description" rows={3} value={form.description} onChange={set("description")} className={inputClass} />
           </div>
 
           <div className="space-y-2">
@@ -190,6 +194,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
               <img src={currentPoster} alt="Current poster" className="h-24 rounded-xl border border-amber-200 object-cover" />
             )}
             <input
+              data-testid="edit-event-poster"
               type="file"
               accept="image/png,image/jpeg,image/webp"
               onChange={(e) => {
@@ -206,7 +211,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
             />
             {currentPoster && !posterFile && (
               <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={removePoster} onChange={(e) => setRemovePoster(e.target.checked)} />
+                <input data-testid="edit-event-remove-poster" type="checkbox" checked={removePoster} onChange={(e) => setRemovePoster(e.target.checked)} />
                 <span>Remove the current poster</span>
               </label>
             )}
@@ -214,6 +219,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
 
           <div className="flex gap-3 pt-1">
             <button
+              data-testid="edit-event-submit"
               type="submit"
               disabled={isSaving}
               className="flex-1 py-3 bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white font-bold text-xs rounded-xl shadow-md transition-all disabled:opacity-60"
@@ -221,6 +227,7 @@ export const EditEventModal = ({ event, onClose, onSaved }) => {
               {isSaving ? "Saving..." : "Save changes"}
             </button>
             <button
+              data-testid="edit-event-cancel"
               type="button"
               onClick={onClose}
               className="px-5 py-3 bg-white hover:bg-amber-50 text-stone-700 font-bold text-xs rounded-xl border border-amber-200 transition-all"

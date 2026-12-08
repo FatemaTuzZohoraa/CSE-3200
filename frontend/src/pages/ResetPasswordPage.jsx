@@ -63,13 +63,13 @@ export const ResetPasswordPage = () => {
       }
     >
       {success ? (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
+        <div data-testid="reset-done" className="p-4 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-2">
           <p className="font-bold">Password updated!</p>
           <p>Your password has been reset. Redirecting you to the login page...</p>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
-          <AuthAlert>{error}</AuthAlert>
+          <AuthAlert testId="reset-error">{error}</AuthAlert>
 
           {!queryToken && (
             <>
@@ -78,6 +78,7 @@ export const ResetPasswordPage = () => {
                 <div className="relative">
                   <GraduationCap className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-amber-700" />
                   <input
+                    data-testid="reset-email"
                     type="email"
                     required
                     value={email}
@@ -91,6 +92,7 @@ export const ResetPasswordPage = () => {
               <div>
                 <label className="text-stone-700 font-semibold mb-1 block text-xs">6-Digit OTP *</label>
                 <input
+                  data-testid="reset-otp"
                   type="text"
                   inputMode="numeric"
                   maxLength={6}
@@ -107,6 +109,7 @@ export const ResetPasswordPage = () => {
           <div>
             <label className="text-stone-700 font-semibold mb-1 block text-xs">New Password *</label>
             <PasswordInput
+              data-testid="reset-new-password"
               required
               minLength={6}
               autoComplete="new-password"
@@ -119,6 +122,7 @@ export const ResetPasswordPage = () => {
           <div>
             <label className="text-stone-700 font-semibold mb-1 block text-xs">Confirm Password *</label>
             <PasswordInput
+              data-testid="reset-confirm-password"
               required
               minLength={6}
               autoComplete="new-password"
@@ -128,7 +132,7 @@ export const ResetPasswordPage = () => {
             />
           </div>
 
-          <AuthSubmitButton isSubmitting={isSubmitting}>
+          <AuthSubmitButton isSubmitting={isSubmitting} testId="reset-submit">
             <ShieldCheck className="w-4 h-4" />
             <span>Reset Password</span>
           </AuthSubmitButton>

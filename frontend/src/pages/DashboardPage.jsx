@@ -19,7 +19,7 @@ export const DashboardPage = () => {
   const isAdmin = user?.role === "admin";
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main data-testid="dashboard-page" className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="border-b border-amber-200/60 pb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900 font-serif">Welcome, {user?.name}</h1>
@@ -43,14 +43,16 @@ export const DashboardPage = () => {
       </div>
 
       {isAdmin && (
-        <section className="space-y-3">
+        <section data-testid="dashboard-admin-analytics" className="space-y-3">
           <h2 className="font-bold text-stone-900 font-serif">Platform analytics</h2>
           <AdminAnalytics />
         </section>
       )}
 
       <LeaderAnalytics />
-      <ParticipationAnalytics />
+      {/* The participation analytics are a student/leader view. DSW admins keep
+          the platform analytics above without this personal block. */}
+      {!isAdmin && <ParticipationAnalytics />}
       <RecommendedEvents />
     </main>
   );

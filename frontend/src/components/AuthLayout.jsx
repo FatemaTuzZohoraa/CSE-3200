@@ -104,7 +104,7 @@ export const PasswordInput = ({ className = "", ...props }) => {
   );
 };
 
-export const AuthAlert = ({ tone = "error", children }) => {
+export const AuthAlert = ({ tone = "error", testId, children }) => {
   if (!children) return null;
 
   const toneClass =
@@ -113,16 +113,17 @@ export const AuthAlert = ({ tone = "error", children }) => {
       : "bg-orange-100/70 border-orange-300 text-orange-950";
 
   return (
-    <div className={`flex items-start space-x-2 p-3 border rounded-xl text-xs ${toneClass}`}>
+    <div data-testid={testId} className={`flex items-start space-x-2 p-3 border rounded-xl text-xs ${toneClass}`}>
       <span>{children}</span>
     </div>
   );
 };
 
-export const AuthSubmitButton = ({ isSubmitting, children }) => (
+export const AuthSubmitButton = ({ isSubmitting, testId, children }) => (
   <button
     type="submit"
     disabled={isSubmitting}
+    data-testid={testId}
     className="w-full py-3 bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white font-bold text-xs rounded-xl shadow-md transition-all flex items-center justify-center space-x-2 disabled:opacity-60"
   >
     {isSubmitting ? "Please wait..." : children}

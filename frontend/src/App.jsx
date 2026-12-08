@@ -8,6 +8,7 @@ import { ProtectedRoute, AdminRoute } from "./components/RouteGuards";
 import { EventRegisterModal } from "./components/EventRegisterModal";
 import { CreateEventModal } from "./components/CreateEventModal";
 import { NotificationDrawer } from "./components/NotificationDrawer";
+import { ConfirmProvider } from "./components/ConfirmDialog";
 
 import { HomePage } from "./pages/HomePage";
 import { ClubsPage } from "./pages/ClubsPage";
@@ -100,8 +101,9 @@ export default function App() {
   return (
     <AuthProvider>
       <AppProvider>
-        <BrowserRouter>
-          <Routes>
+        <ConfirmProvider>
+          <BrowserRouter>
+            <Routes>
             {/* Login, Signup, Forgot/Reset Password — no navbar. */}
             <Route path="/login" element={<LoginPage />} />
             <Route path="/signup" element={<SignupPage />} />
@@ -268,7 +270,8 @@ export default function App() {
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>
-        </BrowserRouter>
+          </BrowserRouter>
+        </ConfirmProvider>
       </AppProvider>
     </AuthProvider>
   );

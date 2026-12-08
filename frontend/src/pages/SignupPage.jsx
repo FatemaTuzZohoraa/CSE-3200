@@ -18,10 +18,20 @@ export const SignupPage = () => {
   const [successMessage, setSuccessMessage]   = useState("");
   const [isSubmitting, setIsSubmitting]       = useState(false);
 
+  // Allow only RUET EduMail addresses
+  const RUET_EMAIL_REGEX = /^[^\s@]+@student\.ruet\.ac\.bd$/i;
+
+  const isValidRuetEmail = RUET_EMAIL_REGEX.test(email.trim());
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSuccessMessage("");
+
+    if (!isValidRuetEmail) {
+      setError("Please use your RUET EduMail (e.g. 2203021@student.ruet.ac.bd)");
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError("The two passwords do not match");
@@ -43,7 +53,7 @@ export const SignupPage = () => {
   return (
     <AuthLayout
       title="Create your account"
-      subtitle="Sign up with your Gmail or RUET EduMail — no email verification required."
+      subtitle="Sign up using your RUET EduMail"
       footer={
         <>
           Already registered?{" "}
@@ -54,8 +64,8 @@ export const SignupPage = () => {
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <AuthAlert>{error}</AuthAlert>
-        <AuthAlert tone="success">{successMessage}</AuthAlert>
+        <AuthAlert testId="signup-error">{error}</AuthAlert>
+        <AuthAlert tone="success" testId="signup-success">{successMessage}</AuthAlert>
 
         <div>
           <label className="text-stone-700 font-semibold mb-1 block text-xs">Full Name *</label>
@@ -63,6 +73,7 @@ export const SignupPage = () => {
             type="text"
             required
             autoComplete="name"
+            data-testid="signup-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Fatema Tuz Zohora"
@@ -71,22 +82,35 @@ export const SignupPage = () => {
         </div>
 
         <div>
-          <label className="text-stone-700 font-semibold mb-1 block text-xs">Gmail or RUET EduMail *</label>
+          <label className="text-stone-700 font-semibold mb-1 block text-xs">RUET EduMail *</label>
           <div className="relative">
             <GraduationCap className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-amber-700" />
             <input
               type="email"
               required
               autoComplete="email"
+              data-testid="signup-email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="yourname@gmail.com or 2203032@student.ruet.ac.bd"
+              placeholder="2203021@student.ruet.ac.bd"
               className={`${inputClass} pl-9`}
             />
           </div>
+
           <p className="text-[11px] text-stone-500 mt-1">
-            Any <span className="font-mono font-semibold">@gmail.com</span> or <span className="font-mono font-semibold">@student.ruet.ac.bd</span> address can sign up instantly.
+            Use your official RUET address ending in{" "}
+            <span className="font-mono font-semibold">@student.ruet.ac.bd</span>.
           </p>
+
+          {email.trim() && (
+            <p className={`text-[11px] mt-1 font-medium ${
+              isValidRuetEmail ? "text-green-700" : "text-red-600"
+            }`}>
+              {isValidRuetEmail
+                ? "✓ Valid RUET EduMail format"
+                : "Please enter a valid RUET EduMail address"}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -96,6 +120,7 @@ export const SignupPage = () => {
               required
               minLength={6}
               autoComplete="new-password"
+              data-testid="signup-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 6 characters"
@@ -107,6 +132,7 @@ export const SignupPage = () => {
               required
               minLength={6}
               autoComplete="new-password"
+              data-testid="signup-confirm-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repeat your password"
@@ -114,7 +140,7 @@ export const SignupPage = () => {
           </div>
         </div>
 
-        <AuthSubmitButton isSubmitting={isSubmitting}>
+        <AuthSubmitButton isSubmitting={isSubmitting} testId="signup-submit">
           <UserPlus className="w-4 h-4" />
           <span>Create Account</span>
         </AuthSubmitButton>

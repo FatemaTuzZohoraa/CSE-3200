@@ -50,7 +50,7 @@ export const LoginPage = () => {
       }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <AuthAlert>{error}</AuthAlert>
+        <AuthAlert testId="login-error">{error}</AuthAlert>
 
         <div>
           <label className="text-stone-700 font-semibold mb-1 block text-xs">RUET EduMail</label>
@@ -60,6 +60,7 @@ export const LoginPage = () => {
               type="email"
               required
               autoComplete="email"
+              data-testid="login-email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="2203032@student.ruet.ac.bd"
@@ -81,13 +82,14 @@ export const LoginPage = () => {
           <PasswordInput
             required
             autoComplete="current-password"
+            data-testid="login-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Your account password"
           />
         </div>
 
-        <AuthSubmitButton isSubmitting={isSubmitting}>
+        <AuthSubmitButton isSubmitting={isSubmitting} testId="login-submit">
           <LogIn className="w-4 h-4" />
           <span>Log In</span>
         </AuthSubmitButton>

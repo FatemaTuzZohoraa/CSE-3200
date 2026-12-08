@@ -35,6 +35,7 @@ export const ClubCard = ({ club, onViewDetails }) => {
   return (
     <div
       onClick={() => onViewDetails && onViewDetails(club)}
+      data-testid={`club-card-${club.id}`}
       className="glass-card rounded-2xl overflow-hidden cursor-pointer flex flex-col group border border-amber-900/10 bg-white/90 shadow-fall-sm hover:shadow-fall-md transition-all duration-300"
     >
       {/* Club Banner: the club's uploaded image, large */}

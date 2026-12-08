@@ -88,7 +88,7 @@ export const MyClubsPage = () => {
   const joinedIds = new Set(myClubs.map((club) => String(club.id)));
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+    <main data-testid="my-clubs-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
 
       <section className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-amber-200/60 pb-4">
@@ -123,14 +123,14 @@ export const MyClubsPage = () => {
         </div>
 
         {error && (
-          <div className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+          <div data-testid="my-clubs-error" className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
             <span>{error}</span>
           </div>
         )}
 
         {message && (
-          <div className="flex items-start space-x-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 text-xs">
+          <div data-testid="my-clubs-message" className="flex items-start space-x-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 text-xs">
             <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" />
             <span>{message}</span>
           </div>
@@ -149,7 +149,7 @@ export const MyClubsPage = () => {
         {!isLoading && myClubs.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {myClubs.map((club) => (
-              <div key={club.id} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 flex flex-col gap-4">
+              <div key={club.id} data-testid={`my-club-${club.id}`} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 flex flex-col gap-4">
                 <div className="flex items-start gap-3">
                   <div className="w-12 h-12 rounded-xl bg-amber-50/50 border border-amber-200 flex items-center justify-center overflow-hidden shrink-0">
                     {club.logo_url ? (
@@ -183,6 +183,7 @@ export const MyClubsPage = () => {
                   </span>
 
                   <button
+                    data-testid={`leave-club-${club.id}`}
                     onClick={() => handleLeave(club)}
                     disabled={busyClubId === club.id}
                     className="flex items-center space-x-1.5 px-3 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-900 text-xs font-semibold border border-orange-200 rounded-xl transition-all disabled:opacity-50"
@@ -264,6 +265,7 @@ export const MyClubsPage = () => {
                     </Link>
                   ) : (
                     <Link
+                      data-testid={`apply-link-${club.id}`}
                       to={`/clubs/${club.id}/apply`}
                       className="w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white shadow-md"
                     >

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
+import { useConfirm } from "../components/ConfirmDialog";
 import {
   AlertCircle, ArrowLeft, CheckCircle2, Crown, Loader2,
   Plus, Shield, Trash2, Trophy, UserCheck, Users, XCircle,
@@ -18,8 +19,9 @@ const btnPrimary =
 const btnDanger =
   "inline-flex items-center gap-1 bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold rounded-xl px-3 py-1.5 transition-colors disabled:opacity-60";
 
-const Notice = ({ type = "error", children }) => (
+const Notice = ({ type = "error", testId, children }) => (
   <div
+    data-testid={testId}
     className={`flex items-start gap-2 p-3 rounded-xl text-xs border ${
       type === "ok"
         ? "bg-amber-50 border-amber-300 text-amber-950"
@@ -66,6 +68,7 @@ const StatusBadge = ({ status }) => (
 export const ClubDashboardPage = () => {
   const { id } = useParams();
   const { user } = useAuth();
+  const confirm = useConfirm();
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -166,12 +169,24 @@ export const ClubDashboardPage = () => {
 
   /* ── Remove member ──────────────────────────────────────────────────── */
   const handleRemove = async (userId, name) => {
-    if (!confirm(`Remove ${name} from this club?`)) return;
+    const ok = await confirm({
+      title: "Remove member",
+      message: `Remove ${name} from this club?`,
+      confirmLabel: "Remove member",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await apiFetch(`/api/clubs/${id}/dashboard/members/${userId}`, { method: "DELETE" });
       await load();
     } catch (e) {
-      alert(e?.message || "Could not remove member.");
+      await confirm({
+        title: "Could not remove member",
+        message: e?.message || "Could not remove member.",
+        info: true,
+        confirmLabel: "OK",
+      });
     }
   };
 
@@ -184,7 +199,12 @@ export const ClubDashboardPage = () => {
       });
       await load();
     } catch (e) {
-      alert(e?.message || "Could not update role.");
+      await confirm({
+        title: "Could not update role",
+        message: e?.message || "Could not update role.",
+        info: true,
+        confirmLabel: "OK",
+      });
     }
   };
 
@@ -215,7 +235,14 @@ export const ClubDashboardPage = () => {
   };
 
   const handleDelCancel = async () => {
-    if (!confirm("Withdraw the deletion request? The club will remain active.")) return;
+    const ok = await confirm({
+      title: "Withdraw deletion request",
+      message: "Withdraw the deletion request? The club will remain active.",
+      confirmLabel: "Withdraw request",
+      cancelLabel: "Keep request",
+      danger: true,
+    });
+    if (!ok) return;
     setDelLoading(true);
     setDelMsg(null);
     try {
@@ -254,13 +281,13 @@ export const ClubDashboardPage = () => {
 
   /* ── Render helpers ─────────────────────────────────────────────────── */
   if (loading) return (
-    <div className="min-h-[60vh] flex items-center justify-center">
+    <div data-testid="club-dashboard-loading" className="min-h-[60vh] flex items-center justify-center">
       <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
     </div>
   );
 
   if (accessDenied) return (
-    <main className="max-w-lg mx-auto px-4 py-16 text-center">
+    <main data-testid="club-dashboard-access-denied" className="max-w-lg mx-auto px-4 py-16 text-center">
       <Shield className="w-12 h-12 mx-auto text-orange-400 mb-4" />
       <h1 className="text-xl font-serif font-bold text-stone-900 mb-2">Access Denied</h1>
       <p className="text-sm text-stone-600 mb-6">
@@ -273,8 +300,8 @@ export const ClubDashboardPage = () => {
   );
 
   if (error) return (
-    <main className="max-w-lg mx-auto px-4 py-16">
-      <Notice>{error}</Notice>
+    <main data-testid="club-dashboard-error-page" className="max-w-lg mx-auto px-4 py-16">
+      <Notice testId="club-dashboard-error">{error}</Notice>
     </main>
   );
 
@@ -286,7 +313,7 @@ export const ClubDashboardPage = () => {
     : ["member", "executive", "treasurer", "general_secretary"];
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main data-testid="club-dashboard-page" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-amber-200/60 pb-4">
         <div>
@@ -306,6 +333,7 @@ export const ClubDashboardPage = () => {
         <div className="flex gap-2">
           {is_president && (
             <Link
+              data-testid="club-dashboard-tools-link"
               to={`/clubs/${id}/manage`}
               className="inline-flex items-center gap-1.5 border border-amber-300 text-amber-800 text-xs font-bold rounded-xl px-4 py-2 hover:bg-amber-50 transition-colors"
             >
@@ -330,7 +358,7 @@ export const ClubDashboardPage = () => {
             </Link>
           </div>
 
-          {infoMsg && <Notice type={infoMsg.type}>{infoMsg.text}</Notice>}
+          {infoMsg && <Notice testId="club-info-msg" type={infoMsg.type}>{infoMsg.text}</Notice>}
 
           <form
             onSubmit={async (e) => {
@@ -356,6 +384,7 @@ export const ClubDashboardPage = () => {
               <div>
                 <label className="text-xs font-semibold text-stone-700 block mb-1">Club Name</label>
                 <input
+                  data-testid="club-info-name"
                   type="text"
                   required
                   value={infoForm.name}
@@ -368,6 +397,7 @@ export const ClubDashboardPage = () => {
                   Club Advisor / Supervisor Name
                 </label>
                 <input
+                  data-testid="club-info-advisor-name"
                   type="text"
                   value={infoForm.advisor_name}
                   onChange={(e) => setInfoForm({ ...infoForm, advisor_name: e.target.value })}
@@ -378,6 +408,7 @@ export const ClubDashboardPage = () => {
               <div>
                 <label className="text-xs font-semibold text-stone-700 block mb-1">Advisor Email</label>
                 <input
+                  data-testid="club-info-advisor-email"
                   type="email"
                   value={infoForm.advisor_email}
                   onChange={(e) => setInfoForm({ ...infoForm, advisor_email: e.target.value })}
@@ -388,6 +419,7 @@ export const ClubDashboardPage = () => {
               <div>
                 <label className="text-xs font-semibold text-stone-700 block mb-1">Advisor Department</label>
                 <input
+                  data-testid="club-info-advisor-department"
                   type="text"
                   value={infoForm.advisor_department}
                   onChange={(e) => setInfoForm({ ...infoForm, advisor_department: e.target.value })}
@@ -400,6 +432,7 @@ export const ClubDashboardPage = () => {
             <div>
               <label className="text-xs font-semibold text-stone-700 block mb-1">Club Description</label>
               <textarea
+                data-testid="club-info-description"
                 rows={3}
                 required
                 value={infoForm.description}
@@ -408,7 +441,7 @@ export const ClubDashboardPage = () => {
               />
             </div>
 
-            <button type="submit" disabled={infoSaving} className={btnPrimary}>
+            <button data-testid="club-info-save" type="submit" disabled={infoSaving} className={btnPrimary}>
               {infoSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               Save Club Info
             </button>
@@ -439,7 +472,7 @@ export const ClubDashboardPage = () => {
             </thead>
             <tbody className="divide-y divide-amber-50">
               {members.map((m) => (
-                <tr key={m.user_id} className="hover:bg-amber-50/40">
+                <tr key={m.user_id} data-testid={`member-row-${m.user_id}`} className="hover:bg-amber-50/40">
                   <td className="py-2 font-medium text-stone-800">
                     {m.name}
                     {m.is_president && (
@@ -452,6 +485,7 @@ export const ClubDashboardPage = () => {
                       <span className="text-amber-700 font-bold">President</span>
                     ) : (
                       <select
+                        data-testid={`member-role-${m.user_id}`}
                         value={m.member_role}
                         disabled={!is_president && !["member","executive","treasurer"].includes(m.member_role)}
                         onChange={(e) => handleRoleChange(m.user_id, e.target.value)}
@@ -470,6 +504,7 @@ export const ClubDashboardPage = () => {
                   <td className="py-2">
                     {!m.is_president && (
                       <button
+                        data-testid={`member-remove-${m.user_id}`}
                         onClick={() => handleRemove(m.user_id, m.name)}
                         className="text-orange-600 hover:text-orange-800 p-1 rounded"
                         title="Remove"
@@ -496,6 +531,7 @@ export const ClubDashboardPage = () => {
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input
+              data-testid="member-add-email"
               required
               type="email"
               placeholder="Student email"
@@ -504,6 +540,7 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
             <select
+              data-testid="member-add-role"
               value={addRole}
               onChange={(e) => setAddRole(e.target.value)}
               className={inputClass}
@@ -513,6 +550,7 @@ export const ClubDashboardPage = () => {
               ))}
             </select>
             <input
+              data-testid="member-add-position"
               type="text"
               placeholder="Position title (optional)"
               value={addPosition}
@@ -520,8 +558,8 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
           </div>
-          {addMsg && <Notice type={addMsg.type}>{addMsg.text}</Notice>}
-          <button type="submit" disabled={addLoading} className={btnPrimary}>
+          {addMsg && <Notice testId="member-add-msg" type={addMsg.type}>{addMsg.text}</Notice>}
+          <button data-testid="member-add-submit" type="submit" disabled={addLoading} className={btnPrimary}>
             {addLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5" />}
             Add Member
           </button>
@@ -537,6 +575,7 @@ export const ClubDashboardPage = () => {
         <form onSubmit={handleAchSubmit} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <input
+              data-testid="ach-club-title"
               required
               type="text"
               placeholder="Achievement title *"
@@ -545,6 +584,7 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
             <input
+              data-testid="ach-club-proof"
               type="url"
               required
               placeholder="Proof URL (http/https) *"
@@ -553,6 +593,7 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
             <input
+              data-testid="ach-club-competition"
               type="text"
               placeholder="Competition name"
               value={ach.competition}
@@ -560,6 +601,7 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
             <input
+              data-testid="ach-club-rank"
               type="text"
               placeholder="Rank / result (e.g. 1st place)"
               value={ach.rank_label}
@@ -567,6 +609,7 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
             <input
+              data-testid="ach-club-date"
               required
               type="date"
               value={ach.achieved_on}
@@ -575,6 +618,7 @@ export const ClubDashboardPage = () => {
               className={inputClass}
             />
             <select
+              data-testid="ach-club-level"
               value={ach.level}
               onChange={(e) => setAch({ ...ach, level: e.target.value })}
               className={inputClass}
@@ -585,6 +629,7 @@ export const ClubDashboardPage = () => {
             </select>
           </div>
           <textarea
+            data-testid="ach-club-description"
             required
             placeholder="Description *"
             value={ach.description}
@@ -594,6 +639,7 @@ export const ClubDashboardPage = () => {
           />
           {/* Optional: link to a specific member */}
           <select
+            data-testid="ach-club-member"
             value={ach.user_id}
             onChange={(e) => setAch({ ...ach, user_id: e.target.value })}
             className={inputClass}
@@ -603,8 +649,8 @@ export const ClubDashboardPage = () => {
               <option key={m.user_id} value={m.user_id}>{m.name}</option>
             ))}
           </select>
-          {achMsg && <Notice type={achMsg.type}>{achMsg.text}</Notice>}
-          <button type="submit" disabled={achLoading} className={btnPrimary}>
+          {achMsg && <Notice testId="ach-club-msg" type={achMsg.type}>{achMsg.text}</Notice>}
+          <button data-testid="ach-club-submit" type="submit" disabled={achLoading} className={btnPrimary}>
             {achLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trophy className="w-3.5 h-3.5" />}
             Submit for DSW Review
           </button>
@@ -619,12 +665,13 @@ export const ClubDashboardPage = () => {
         </div>
 
         {achievements.length === 0 ? (
-          <p className="text-sm text-stone-400 py-4 text-center">No achievements submitted yet.</p>
+          <p data-testid="club-ach-empty" className="text-sm text-stone-400 py-4 text-center">No achievements submitted yet.</p>
         ) : (
           <div className="space-y-3">
             {achievements.map((a) => (
               <div
                 key={a.id}
+                data-testid={`club-submission-${a.id}`}
                 className="flex flex-col sm:flex-row sm:items-start gap-3 p-3 rounded-xl bg-amber-50/50 border border-amber-100"
               >
                 <div className="flex-1 min-w-0">
@@ -709,6 +756,7 @@ export const ClubDashboardPage = () => {
               {handoverReq.status === "pending" && (
                 <button
                   type="button"
+                  data-testid="handover-withdraw"
                   disabled={handoverLoading}
                   onClick={async () => {
                     setHandoverLoading(true);
@@ -732,13 +780,14 @@ export const ClubDashboardPage = () => {
             </div>
           )}
 
-          {handoverMsg && <Notice type={handoverMsg.type}>{handoverMsg.text}</Notice>}
+          {handoverMsg && <Notice testId="handover-msg" type={handoverMsg.type}>{handoverMsg.text}</Notice>}
 
           {(!handoverReq || handoverReq.status === "rejected" || handoverReq.status === "cancelled" || handoverReq.status === "approved") && (
             <>
               {!showHandoverForm ? (
                 <button
                   type="button"
+                  data-testid="handover-apply-open"
                   onClick={() => { setShowHandoverForm(true); setHandoverMsg(null); }}
                   className={btnPrimary}
                 >
@@ -778,6 +827,7 @@ export const ClubDashboardPage = () => {
                         Quick-pick from current members (optional)
                       </label>
                       <select
+                        data-testid="handover-quickpick"
                         value=""
                         onChange={(e) => {
                           if (e.target.value) setHandoverEmail(e.target.value);
@@ -801,6 +851,7 @@ export const ClubDashboardPage = () => {
                       Successor Student EduMail *
                     </label>
                     <input
+                      data-testid="handover-email"
                       type="email"
                       required
                       value={handoverEmail}
@@ -815,6 +866,7 @@ export const ClubDashboardPage = () => {
                       Application / Reason for Handover *
                     </label>
                     <textarea
+                      data-testid="handover-reason"
                       required
                       minLength={5}
                       maxLength={1000}
@@ -827,12 +879,13 @@ export const ClubDashboardPage = () => {
                   </div>
 
                   <div className="flex gap-2">
-                    <button type="submit" disabled={handoverLoading} className={btnPrimary}>
+                    <button data-testid="handover-submit" type="submit" disabled={handoverLoading} className={btnPrimary}>
                       {handoverLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       Submit Application to DSW
                     </button>
                     <button
                       type="button"
+                      data-testid="handover-cancel"
                       onClick={() => { setShowHandoverForm(false); setHandoverMsg(null); }}
                       className="text-xs text-stone-500 hover:text-stone-700 px-3 py-2"
                     >
@@ -890,6 +943,7 @@ export const ClubDashboardPage = () => {
               )}
               {delRequest.status === "pending" && (
                 <button
+                  data-testid="del-withdraw"
                   onClick={handleDelCancel}
                   disabled={delLoading}
                   className="inline-flex items-center gap-1.5 mt-1 border border-orange-400 text-orange-700 hover:bg-orange-100 text-xs font-bold rounded-xl px-3 py-1.5 transition-colors disabled:opacity-60"
@@ -902,13 +956,14 @@ export const ClubDashboardPage = () => {
           )}
 
           {/* ── Feedback message ─── */}
-          {delMsg && <Notice type={delMsg.type}>{delMsg.text}</Notice>}
+          {delMsg && <Notice testId="del-msg" type={delMsg.type}>{delMsg.text}</Notice>}
 
           {/* ── Show form only if no active pending request ─── */}
           {(!delRequest || delRequest.status === "rejected" || delRequest.status === "cancelled") && (
             <>
               {!showDelForm ? (
                 <button
+                  data-testid="del-open"
                   onClick={() => { setShowDelForm(true); setShowDelConfirm(false); setDelMsg(null); }}
                   className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl px-4 py-2 transition-colors"
                 >
@@ -918,6 +973,7 @@ export const ClubDashboardPage = () => {
               ) : (
                 <form onSubmit={handleDelSubmit} className="space-y-3">
                   <textarea
+                    data-testid="del-reason"
                     required
                     minLength={5}
                     maxLength={1000}
@@ -941,6 +997,7 @@ export const ClubDashboardPage = () => {
 
                   <div className="flex gap-2">
                     <button
+                      data-testid="del-submit"
                       type="submit"
                       disabled={delLoading}
                       className="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl px-4 py-2 transition-colors disabled:opacity-60"
@@ -952,6 +1009,7 @@ export const ClubDashboardPage = () => {
                     </button>
                     <button
                       type="button"
+                      data-testid="del-cancel"
                       onClick={() => { setShowDelForm(false); setShowDelConfirm(false); setDelMsg(null); setDelReason(""); }}
                       className="text-xs text-stone-500 hover:text-stone-700 px-3 py-2"
                     >

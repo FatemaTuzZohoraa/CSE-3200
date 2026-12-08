@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
+import { EventCoverPlaceholder } from './EventCoverPlaceholder';
 import { Calendar, MapPin, Users, Ticket, CheckCircle2, Clock, Lock, Globe } from 'lucide-react';
 
 // What the card's button says, based ONLY on what the backend told us.
@@ -44,15 +45,19 @@ export const EventCard = ({ event }) => {
   };
 
   return (
-    <div className="glass-panel glass-panel-hover rounded-2xl overflow-hidden border-stone-200 flex flex-col justify-between group bg-white/90">
+    <div data-testid={`event-card-${event.id}`} className="glass-panel glass-panel-hover rounded-2xl overflow-hidden border-stone-200 flex flex-col justify-between group bg-white/90">
       {/* Banner */}
       <div className="relative h-44 overflow-hidden bg-amber-50/50">
-        <img
-          src={event.banner}
-          alt={event.title}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-white via-white/30 to-transparent" />
+        {event.banner ? (
+          <img
+            src={event.banner}
+            alt={event.title}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-90"
+          />
+        ) : (
+          <EventCoverPlaceholder />
+        )}
+        <div className={`absolute inset-0 ${event.banner ? 'bg-gradient-to-t from-white via-white/30 to-transparent' : 'bg-gradient-to-t from-white/50 via-transparent to-transparent'}`} />
 
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between">
           <span className="px-2.5 py-1 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-white/90 text-amber-900 border border-amber-200 backdrop-blur-md flex items-center gap-1">
@@ -124,6 +129,7 @@ export const EventCard = ({ event }) => {
 
         <button
           onClick={openDetails}
+          data-testid={`event-card-action-${event.id}`}
           className={`w-full py-2.5 text-xs font-bold rounded-xl flex items-center justify-center space-x-2 transition-all ${toneClass[action.tone]}`}
         >
           <ActionIcon className="w-4 h-4" />

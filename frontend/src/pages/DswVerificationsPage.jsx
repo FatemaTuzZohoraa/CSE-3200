@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../lib/api";
+import { useConfirm } from "../components/ConfirmDialog";
 import {
   AlertCircle, AlertTriangle, Ban, CheckCircle2, Loader2,
   Shield, Trash2, Trophy, XCircle
@@ -14,8 +15,9 @@ const btnReject =
 const btnDanger =
   "inline-flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl px-3 py-1.5 transition-colors disabled:opacity-60";
 
-const Notice = ({ type = "error", children }) => (
+const Notice = ({ type = "error", testId, children }) => (
   <div
+    data-testid={testId}
     className={`flex items-start gap-2 p-3 rounded-xl text-xs border ${
       type === "ok"
         ? "bg-amber-50 border-amber-300 text-amber-950"
@@ -114,6 +116,7 @@ const AchievementsSection = () => {
         {ACH_STATUS_TABS.map((t) => (
           <button
             key={t}
+            data-testid={`dsw-ach-tab-${t}`}
             onClick={() => setTab(t)}
             className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all capitalize ${
               tab === t ? "bg-amber-700 text-white shadow" : "text-amber-800 hover:bg-amber-100"
@@ -124,14 +127,14 @@ const AchievementsSection = () => {
         ))}
       </div>
 
-      {error && <Notice>{error}</Notice>}
+      {error && <Notice testId="dsw-ach-error">{error}</Notice>}
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
         </div>
       ) : achievements.length === 0 ? (
-        <div className="text-center py-16 text-stone-400">
+        <div data-testid="dsw-ach-empty" className="text-center py-16 text-stone-400">
           <Trophy className="w-10 h-10 mx-auto mb-3 opacity-30" />
           <p className="text-sm">No {tab !== "all" ? tab : ""} achievements found.</p>
         </div>
@@ -140,7 +143,7 @@ const AchievementsSection = () => {
           {achievements.map((a) => {
             const st = actionState[a.id] || {};
             return (
-              <div key={a.id} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
+              <div key={a.id} data-testid={`dsw-ach-${a.id}`} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
                 {/* Title row */}
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="space-y-0.5">
@@ -205,11 +208,12 @@ const AchievementsSection = () => {
                   </p>
                 )}
 
-                {st.msg && <Notice type={st.msg.type}>{st.msg.text}</Notice>}
+                {st.msg && <Notice testId={`dsw-ach-msg-${a.id}`} type={st.msg.type}>{st.msg.text}</Notice>}
 
                 {st.showReject && (
                   <div className="space-y-2">
                     <textarea
+                      data-testid={`dsw-ach-reject-reason-${a.id}`}
                       value={st.reason || ""}
                       onChange={(e) => patchState(a.id, { reason: e.target.value })}
                       placeholder="Enter rejection reason…"
@@ -217,11 +221,12 @@ const AchievementsSection = () => {
                       className="w-full bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 text-sm text-stone-800 placeholder-amber-800/30 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all"
                     />
                     <div className="flex gap-2">
-                      <button onClick={() => handleReject(a)} disabled={st.loading} className={btnReject}>
+                      <button data-testid={`dsw-ach-reject-confirm-${a.id}`} onClick={() => handleReject(a)} disabled={st.loading} className={btnReject}>
                         {st.loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3 h-3" />}
                         Confirm Reject
                       </button>
                       <button
+                        data-testid={`dsw-ach-reject-cancel-${a.id}`}
                         onClick={() => patchState(a.id, { showReject: false, reason: "", msg: null })}
                         className="text-xs text-stone-500 hover:text-stone-700"
                       >
@@ -233,12 +238,12 @@ const AchievementsSection = () => {
 
                 {a.status === "pending" && !st.msg?.type !== "ok" && (
                   <div className="flex flex-wrap gap-2 pt-1 border-t border-amber-50">
-                    <button onClick={() => handleVerify(a)} disabled={st.loading} className={btnVerify}>
+                    <button data-testid={`dsw-ach-verify-${a.id}`} onClick={() => handleVerify(a)} disabled={st.loading} className={btnVerify}>
                       {st.loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
                       Verify
                     </button>
                     {!st.showReject && (
-                      <button onClick={() => patchState(a.id, { showReject: true, msg: null })} disabled={st.loading} className={btnReject}>
+                      <button data-testid={`dsw-ach-reject-${a.id}`} onClick={() => patchState(a.id, { showReject: true, msg: null })} disabled={st.loading} className={btnReject}>
                         <XCircle className="w-3 h-3" /> Reject
                       </button>
                     )}
@@ -286,7 +291,14 @@ const DeletionRequestsSection = () => {
 
   /* ── Approve (delete club) ─── */
   const handleApprove = async (dr) => {
-    if (!confirm(`PERMANENTLY DELETE "${dr.club_name}"?\n\nThis cannot be undone. All club data, events, and achievements will be removed.`)) return;
+    const ok = await confirm({
+      title: "Permanently delete club",
+      message: `PERMANENTLY DELETE "${dr.club_name}"?\n\nThis cannot be undone. All club data, events, and achievements will be removed.`,
+      confirmLabel: "Delete club permanently",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
     patchState(dr.id, { loading: true, msg: null });
     try {
       const res = await apiFetch(`/api/admin/deletion-requests/${dr.id}/approve`, { method: "POST" });
@@ -325,6 +337,7 @@ const DeletionRequestsSection = () => {
         {DEL_STATUS_TABS.map((t) => (
           <button
             key={t}
+            data-testid={`dsw-del-tab-${t}`}
             onClick={() => setTab(t)}
             className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all capitalize ${
               tab === t ? "bg-red-700 text-white shadow" : "text-red-800 hover:bg-red-100"
@@ -335,14 +348,14 @@ const DeletionRequestsSection = () => {
         ))}
       </div>
 
-      {error && <Notice>{error}</Notice>}
+      {error && <Notice testId="dsw-del-error">{error}</Notice>}
 
       {loading ? (
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-6 h-6 animate-spin text-red-600" />
         </div>
       ) : requests.length === 0 ? (
-        <div className="text-center py-16 text-stone-400">
+        <div data-testid="dsw-del-empty" className="text-center py-16 text-stone-400">
           <Trash2 className="w-10 h-10 mx-auto mb-3 opacity-20" />
           <p className="text-sm">No {tab !== "all" ? tab : ""} dissolution requests.</p>
         </div>
@@ -353,6 +366,7 @@ const DeletionRequestsSection = () => {
             return (
               <div
                 key={dr.id}
+                data-testid={`dsw-del-${dr.id}`}
                 className="rounded-2xl border-2 border-red-200 bg-red-50/40 p-5 space-y-3"
               >
                 {/* Header row */}
@@ -396,12 +410,13 @@ const DeletionRequestsSection = () => {
                 )}
 
                 {/* Feedback */}
-                {st.msg && <Notice type={st.msg.type}>{st.msg.text}</Notice>}
+                {st.msg && <Notice testId={`dsw-del-msg-${dr.id}`} type={st.msg.type}>{st.msg.text}</Notice>}
 
                 {/* Reject textarea */}
                 {st.showReject && (
                   <div className="space-y-2">
                     <textarea
+                      data-testid={`dsw-del-reject-comment-${dr.id}`}
                       value={st.comment || ""}
                       onChange={(e) => patchState(dr.id, { comment: e.target.value })}
                       placeholder="Enter reason for rejecting this dissolution request…"
@@ -409,11 +424,12 @@ const DeletionRequestsSection = () => {
                       className="w-full bg-white border border-orange-200 rounded-xl px-3 py-2 text-sm text-stone-800 placeholder-orange-300/60 focus:outline-none focus:border-orange-400 focus:ring-1 focus:ring-orange-300 transition-all"
                     />
                     <div className="flex gap-2">
-                      <button onClick={() => handleReject(dr)} disabled={st.loading} className={btnReject}>
+                      <button data-testid={`dsw-del-reject-confirm-${dr.id}`} onClick={() => handleReject(dr)} disabled={st.loading} className={btnReject}>
                         {st.loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3 h-3" />}
                         Confirm Reject
                       </button>
                       <button
+                        data-testid={`dsw-del-reject-cancel-${dr.id}`}
                         onClick={() => patchState(dr.id, { showReject: false, comment: "", msg: null })}
                         className="text-xs text-stone-500 hover:text-stone-700"
                       >
@@ -427,6 +443,7 @@ const DeletionRequestsSection = () => {
                 {dr.status === "pending" && !st.msg && (
                   <div className="flex flex-wrap gap-2 pt-1 border-t border-red-100">
                     <button
+                      data-testid={`dsw-del-approve-${dr.id}`}
                       onClick={() => handleApprove(dr)}
                       disabled={st.loading}
                       className={btnDanger}
@@ -436,6 +453,7 @@ const DeletionRequestsSection = () => {
                     </button>
                     {!st.showReject && (
                       <button
+                        data-testid={`dsw-del-reject-${dr.id}`}
                         onClick={() => patchState(dr.id, { showReject: true, msg: null })}
                         disabled={st.loading}
                         className={btnReject}
@@ -464,10 +482,11 @@ const PORTAL_TABS = [
 ];
 
 export const DswVerificationsPage = () => {
+  const confirm = useConfirm();
   const [portalTab, setPortalTab] = useState("achievements");
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="dsw-page" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       {/* Header */}
       <div className="border-b border-amber-200/60 pb-4">
         <div className="flex items-center gap-2 mb-1">
@@ -484,6 +503,7 @@ export const DswVerificationsPage = () => {
         {PORTAL_TABS.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
+            data-testid={`dsw-tab-${id}`}
             onClick={() => setPortalTab(id)}
             className={`flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold transition-all ${
               portalTab === id

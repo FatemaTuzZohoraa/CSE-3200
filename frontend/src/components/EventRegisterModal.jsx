@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { apiFetch } from '../lib/api';
+import { useConfirm } from './ConfirmDialog';
+import { EventCoverPlaceholder } from './EventCoverPlaceholder';
 import { X, Calendar, MapPin, Clock, Users, Lock, Globe, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 
 
@@ -73,6 +75,7 @@ const PaymentFields = ({ event, method, setMethod, trxId, setTrxId }) => {
 
 export const EventRegisterModal = () => {
   const { selectedEvent, setSelectedEvent, isRegisterModalOpen, setIsRegisterModalOpen, events, reloadEvents } = useApp();
+  const confirm = useConfirm();
 
   const [method, setMethod] = useState('bkash');
   const [trxId, setTrxId] = useState('');
@@ -146,19 +149,30 @@ export const EventRegisterModal = () => {
     run('/payment', paymentBody());
   };
 
-  const handleCancel = () => {
-    if (window.confirm('Cancel your registration for this event?')) run('/cancel-registration');
+  const handleCancel = async () => {
+    const ok = await confirm({
+      title: "Cancel registration",
+      message: "Cancel your registration for this event?",
+      confirmLabel: "Cancel registration",
+      cancelLabel: "Keep registration",
+      danger: true,
+    });
+    if (ok) run('/cancel-registration');
   };
 
   const status = event.myStatus;
   const paymentStatus = myReg?.payment_status;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto">
+    <div data-testid="event-register-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-[#FAF5EF] border border-amber-200/80 rounded-2xl shadow-2xl overflow-hidden my-8 flex flex-col">
         {/* Header */}
-        <div className="relative">
-          <img src={event.banner} alt={event.title} className="w-full h-36 object-cover" />
+        <div className="relative h-36 overflow-hidden">
+          {event.banner ? (
+            <img src={event.banner} alt={event.title} className="w-full h-full object-cover" />
+          ) : (
+            <EventCoverPlaceholder />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#FAF5EF] to-transparent" />
           <button
             onClick={closeModal}
@@ -221,24 +235,24 @@ export const EventRegisterModal = () => {
 
           {/* Messages */}
           {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 flex items-start gap-2">
+            <div data-testid="event-register-error" className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" /> <span>{error}</span>
             </div>
           )}
           {notice && (
-            <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3">{notice}</div>
+            <div data-testid="event-register-notice" className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3">{notice}</div>
           )}
 
           {/* ---------- Registration area: one branch per state ---------- */}
 
           {(status === 'registered' || status === 'attended') && (
-            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
+            <div data-testid="event-registered-state" className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
               <p className="flex items-center gap-2 font-bold text-emerald-900">
                 <CheckCircle2 className="w-4 h-4" />
                 {status === 'attended' ? 'You attended this event.' : 'You are registered for this event.'}
               </p>
               {status === 'registered' && !paymentStatus?.includes('success') && (
-                <button onClick={handleCancel} disabled={busy} className="text-[11px] font-bold text-red-700 hover:underline disabled:opacity-60">
+                <button onClick={handleCancel} disabled={busy} data-testid="event-cancel-registration" className="text-[11px] font-bold text-red-700 hover:underline disabled:opacity-60">
                   Cancel my registration
                 </button>
               )}
@@ -256,7 +270,7 @@ export const EventRegisterModal = () => {
               <p className="text-[11px] text-orange-800">
                 {myReg.payment_method === 'bkash' ? `bKash transaction: ${myReg.transaction_id}` : 'Cash payment'} - {event.fee} BDT
               </p>
-              <button onClick={handleCancel} disabled={busy} className="text-[11px] font-bold text-red-700 hover:underline disabled:opacity-60">
+              <button onClick={handleCancel} disabled={busy} data-testid="event-cancel-registration" className="text-[11px] font-bold text-red-700 hover:underline disabled:opacity-60">
                 Cancel my registration
               </button>
             </div>
@@ -269,10 +283,10 @@ export const EventRegisterModal = () => {
                 {myReg?.review_note && <p className="mt-1">Reason: {myReg.review_note}</p>}
               </div>
               <PaymentFields event={event} method={effectiveMethod} setMethod={setMethod} trxId={trxId} setTrxId={setTrxId} />
-              <button type="submit" disabled={busy} className={primaryBtn}>
+              <button type="submit" disabled={busy} data-testid="event-resubmit-payment" className={primaryBtn}>
                 {busy ? 'Sending...' : 'Send new payment details'}
               </button>
-              <button type="button" onClick={handleCancel} disabled={busy} className="text-[11px] font-bold text-red-700 hover:underline">
+              <button type="button" onClick={handleCancel} disabled={busy} data-testid="event-cancel-registration" className="text-[11px] font-bold text-red-700 hover:underline">
                 Cancel my registration
               </button>
             </form>
@@ -284,12 +298,12 @@ export const EventRegisterModal = () => {
                 {event.isPaid && (
                   <PaymentFields event={event} method={effectiveMethod} setMethod={setMethod} trxId={trxId} setTrxId={setTrxId} />
                 )}
-                <button type="submit" disabled={busy} className={primaryBtn}>
+                <button type="submit" disabled={busy} data-testid="event-register-submit" className={primaryBtn}>
                   {busy ? 'Please wait...' : event.isPaid ? 'Submit registration & payment' : 'Confirm free registration'}
                 </button>
               </form>
             ) : (
-              <div className="bg-stone-100 border border-stone-200 rounded-xl p-4 text-stone-700 flex items-start gap-2">
+              <div data-testid="event-register-blocked" className="bg-stone-100 border border-stone-200 rounded-xl p-4 text-stone-700 flex items-start gap-2">
                 <Info className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{event.blockedReason || 'Registration is not available for you.'}</span>
               </div>

@@ -22,9 +22,6 @@ const toUiNotification = (n) => ({
   })
 });
 
-const DEFAULT_BANNER =
-  'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1000&q=80';
-
 // Every time on screen is shown in Bangladesh time, whatever the laptop's timezone is.
 const DHAKA = 'Asia/Dhaka';
 const fmtDate = (d) => d.toLocaleDateString('en-CA', { timeZone: DHAKA }); // YYYY-MM-DD
@@ -71,6 +68,7 @@ const toUiClub = (c) => {
     members,
     memberCount: members,
     membersCount: members,
+    achievementsCount: Number(c.achievements_count) || 0,
     upcomingEventsCount: Number(c.upcoming_events_count) || 0,
     presidentName: c.president_name || '',
     advisor: c.advisor_name || '',
@@ -111,9 +109,13 @@ const toUiEvent = (e) => {
     audience: e.audience, // 'members_only' | 'all_students'
     maxParticipants: e.capacity ?? null, // null = unlimited seats
     registeredCount: e.registered_count || 0,
-    // 'Upcoming' until the event ends, then 'Past' (EventsSection tabs use these exact words)
-    status: end < new Date() ? 'Past' : 'Upcoming',
-    banner: resolveAssetUrl(e.image_url) || DEFAULT_BANNER,
+    // A cancelled event is never 'Upcoming' or 'Past': it keeps its own word.
+    // (EventsSection tabs use these exact words, so 'Cancelled' lands in neither tab.)
+    status: e.status === 'cancelled' ? 'Cancelled' : end < new Date() ? 'Past' : 'Upcoming',
+    cancellationReason: e.cancellation_reason || null,
+    // Null when the event has no uploaded poster; the card/modal then draws the
+    // decorative placeholder instead of a stock fallback photo.
+    banner: resolveAssetUrl(e.image_url),
     registrationDeadline: e.registration_deadline,
     deadlineLabel: fmtFull(e.registration_deadline),
     startLabel: fmtFull(e.start_at),

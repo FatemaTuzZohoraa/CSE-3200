@@ -2,7 +2,7 @@ import express, { Request, Response } from "express";
 import PDFDocument from "pdfkit";
 import pool from "../db";
 import { authenticate } from "../middleware/auth";
-import { requireEventManager, requireClubPresident } from "../middleware/clubAuth";
+import { requireEventViewer, requireClubPresident } from "../middleware/clubAuth";
 import { sendExport, formatDhaka, ExportColumn } from "../utils/exportTable";
 
 const router = express.Router();
@@ -22,8 +22,11 @@ const paymentLabel = (row: any): string => {
  * GET /api/events/:id/registrations/export?format=pdf|csv&include=confirmed|all
  * Default "confirmed" = registered + attended. "all" adds students whose
  * payment is still awaiting verification. Cancelled are never listed.
+ *
+ * requireEventViewer: the president of an active host club AND the president a
+ * club had when it was dissolved may download this (read-only history).
  */
-router.get("/events/:id/registrations/export", authenticate, requireEventManager,
+router.get("/events/:id/registrations/export", authenticate, requireEventViewer,
     async (req: Request, res: Response): Promise<any> => {
         try {
             const eventId = Number(req.params.id);
@@ -126,6 +129,9 @@ router.get("/clubs/:id/members/export", authenticate, requireClubPresident,
  * GET /api/events/:id/certificate
  * Downloads an official PDF Certificate of Participation for a student who
  * attended the event (status = 'attended').
+ *
+ * president_name: the current president, or (for a dissolved club, whose
+ * leadership has ended) the most recent one, so old certificates stay signed.
  */
 router.get("/events/:id/certificate", authenticate, async (req: Request, res: Response): Promise<any> => {
     try {
@@ -141,7 +147,8 @@ router.get("/events/:id/certificate", authenticate, async (req: Request, res: Re
                     c.name AS club_name, c.advisor_name,
                     (SELECT pu.name FROM club_leaderships cl
                      JOIN users pu ON pu.id = cl.user_id
-                     WHERE cl.club_id = c.id AND cl.ended_at IS NULL LIMIT 1) AS president_name
+                     WHERE cl.club_id = c.id
+                     ORDER BY (cl.ended_at IS NULL) DESC, cl.started_at DESC LIMIT 1) AS president_name
              FROM event_registrations r
              JOIN users u ON u.id = r.user_id
              JOIN events e ON e.id = r.event_id

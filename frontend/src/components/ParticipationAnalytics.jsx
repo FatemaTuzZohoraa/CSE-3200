@@ -20,13 +20,13 @@ export const ParticipationAnalytics = () => {
   if (error || !data) return null;
 
   return (
-    <section className="glass-panel rounded-3xl border-stone-200 bg-white p-6 space-y-6">
+    <section data-testid="participation-analytics" className="glass-panel rounded-3xl border-stone-200 bg-white p-6 space-y-6">
       {/* Header with AI Badge */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-amber-100 pb-4">
         <div>
           <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-amber-100/80 border border-amber-300 text-amber-950 text-[11px] font-bold mb-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-700" />
-            <span>AI Participation Analytics</span>
+            <span>Participation Analytics</span>
           </div>
           <h2 className="text-xl font-bold text-stone-900 font-serif">
             Extracurricular Profile: <span className="text-amber-800">{data.persona}</span>
@@ -39,7 +39,7 @@ export const ParticipationAnalytics = () => {
           <p className="text-[10px] uppercase font-bold text-stone-400">Attendance Reliability</p>
           <div className="flex items-center sm:justify-end gap-1.5 mt-0.5">
             <TrendingUp className="w-4 h-4 text-emerald-700" />
-            <span className="text-2xl font-extrabold text-stone-900 font-serif">{data.consistencyRate}%</span>
+            <span data-testid="participation-consistency-rate" className="text-2xl font-extrabold text-stone-900 font-serif">{data.consistencyRate}%</span>
           </div>
           <p className="text-[10px] text-stone-500">
             {data.eventsAttended} of {data.eventsRegistered} events attended

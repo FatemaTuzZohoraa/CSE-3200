@@ -105,7 +105,7 @@ export const ApplyToClubPage = () => {
   if (myStatus === "member" || myStatus === "pending") {
     return (
       <main className="max-w-3xl mx-auto px-4 py-8">
-        <div className="glass-panel rounded-2xl bg-white/90 border-amber-200/80 p-6 space-y-3 text-sm text-stone-700">
+        <div data-testid="apply-blocked" className="glass-panel rounded-2xl bg-white/90 border-amber-200/80 p-6 space-y-3 text-sm text-stone-700">
           <h1 className="text-lg font-extrabold font-serif text-stone-900">{club.name}</h1>
           {myStatus === "member" ? (
             <p>You are already a member of this club.</p>
@@ -124,7 +124,7 @@ export const ApplyToClubPage = () => {
   }
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <main data-testid="apply-page" className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       <div className="glass-panel rounded-3xl border-amber-200/80 overflow-hidden bg-white/90">
         <div className="p-5 sm:p-6 bg-gradient-to-r from-amber-700 via-orange-800 to-amber-950 text-white flex items-center space-x-3">
           <Building2 className="w-6 h-6 text-amber-300" />
@@ -138,7 +138,7 @@ export const ApplyToClubPage = () => {
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4 text-xs text-stone-700">
           {error && (
-            <div className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950">
+            <div data-testid="apply-error" className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950">
               <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
               <span>{error}</span>
             </div>
@@ -163,6 +163,7 @@ export const ApplyToClubPage = () => {
           <div>
             <label className="text-stone-700 font-semibold mb-1 block">Why do you want to join? *</label>
             <textarea
+              data-testid="apply-motivation"
               rows={4}
               required
               maxLength={1000}
@@ -176,6 +177,7 @@ export const ApplyToClubPage = () => {
           <div>
             <label className="text-stone-700 font-semibold mb-1 block">Experience or skills (optional)</label>
             <textarea
+              data-testid="apply-experience"
               rows={3}
               maxLength={1000}
               value={experience}
@@ -188,6 +190,7 @@ export const ApplyToClubPage = () => {
           <div>
             <label className="text-stone-700 font-semibold mb-1 block">Mobile number (optional)</label>
             <input
+              data-testid="apply-phone"
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
@@ -210,6 +213,7 @@ export const ApplyToClubPage = () => {
                   } ${!club.accepts_bkash ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   <input
+                    data-testid="apply-method-bkash"
                     type="radio"
                     name="method"
                     value="bkash"
@@ -228,6 +232,7 @@ export const ApplyToClubPage = () => {
                   }`}
                 >
                   <input
+                    data-testid="apply-method-cash"
                     type="radio"
                     name="method"
                     value="cash"
@@ -246,6 +251,7 @@ export const ApplyToClubPage = () => {
                     transaction ID (TrxID) from your bKash confirmation message.
                   </p>
                   <input
+                    data-testid="apply-transaction"
                     type="text"
                     required
                     maxLength={20}
@@ -276,6 +282,7 @@ export const ApplyToClubPage = () => {
 
           <div className="flex flex-col sm:flex-row gap-3 pt-1">
             <button
+              data-testid="apply-submit"
               type="submit"
               disabled={isSubmitting}
               className="flex-1 py-3 bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white font-bold text-xs rounded-xl shadow-md transition-all disabled:opacity-60 flex items-center justify-center gap-1.5"

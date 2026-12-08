@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiFetch, toFormData } from "../lib/api";
 import { useApp } from "../context/AppContext";
 import { LogoPicker } from "../components/LogoPicker";
+import { useConfirm } from "../components/ConfirmDialog";
 import {
   AlertCircle,
   AlertTriangle,
@@ -32,8 +33,9 @@ const CATEGORY_OPTIONS = [
 const inputClass =
   "w-full bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 text-sm text-stone-800 placeholder-amber-800/30 focus:outline-none focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all";
 
-const Notice = ({ type = "error", children }) => (
+const Notice = ({ type = "error", testId, children }) => (
   <div
+    data-testid={testId}
     className={`flex items-start space-x-2 p-3 rounded-xl text-xs border ${
       type === "ok"
         ? "bg-amber-50 border-amber-300 text-amber-950"
@@ -61,6 +63,7 @@ export const ClubToolsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { reloadClubs } = useApp();
+  const confirm = useConfirm();
 
   const [club, setClub] = useState(null);
   const [profileForm, setProfileForm] = useState({
@@ -174,7 +177,14 @@ export const ClubToolsPage = () => {
   };
 
   const deleteAnnouncement = async (aid) => {
-    if (!window.confirm("Delete this announcement?")) return;
+    const ok = await confirm({
+      title: "Delete announcement",
+      message: "Delete this announcement?",
+      confirmLabel: "Delete announcement",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
     setDeletingAid(aid);
     try {
       await apiFetch(`/api/clubs/${id}/announcements/${aid}`, { method: "DELETE" });
@@ -187,7 +197,14 @@ export const ClubToolsPage = () => {
   };
 
   const removeMember = async (member) => {
-    if (!window.confirm(`Remove ${member.name} from the club?`)) return;
+    const ok = await confirm({
+      title: "Remove member",
+      message: `Remove ${member.name} from the club?`,
+      confirmLabel: "Remove member",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
     setBusyMemberId(member.user_id);
     setMemberNotice("");
 
@@ -202,13 +219,14 @@ export const ClubToolsPage = () => {
   };
 
   const transferPresidency = async (member) => {
-    if (
-      !window.confirm(
-        `Transfer the presidency of "${club?.name || "this club"}" to ${member.name}? You will remain a regular member and ${member.name} will become the new club president.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: "Transfer presidency",
+      message: `Transfer the presidency of "${club?.name || "this club"}" to ${member.name}? You will remain a regular member and ${member.name} will become the new club president.`,
+      confirmLabel: "Transfer presidency",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
 
     setBusyMemberId(member.user_id);
     setMembersError("");
@@ -227,13 +245,14 @@ export const ClubToolsPage = () => {
 
   const submitDeletionRequest = async (e) => {
     e.preventDefault();
-    if (
-      !window.confirm(
-        `Send a formal request to DSW to permanently delete "${club?.name || "this club"}"? Once DSW approves, the club and its records will be permanently removed.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: "Request club deletion",
+      message: `Send a formal request to DSW to permanently delete "${club?.name || "this club"}"? Once DSW approves, the club and its records will be permanently removed.`,
+      confirmLabel: "Send deletion request",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
 
     setDeletionBusy(true);
     setDeletionMsg({ type: "", text: "" });
@@ -269,7 +288,7 @@ export const ClubToolsPage = () => {
   };
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main data-testid="club-tools-page" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
       <div className="space-y-2 border-b border-amber-200/60 pb-4">
         <Link to="/manage-clubs" className="inline-flex items-center gap-1 text-xs font-bold text-amber-800 hover:underline">
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -294,7 +313,7 @@ export const ClubToolsPage = () => {
       </div>
 
       {membersError && !members.length && !loading ? (
-        <Notice>{membersError}</Notice>
+        <Notice testId="tools-members-error">{membersError}</Notice>
       ) : (
         <>
           {/* 1. Edit Club Profile & Logo */}
@@ -310,6 +329,7 @@ export const ClubToolsPage = () => {
                   <div>
                     <label className="font-semibold text-stone-700 mb-1 block">Club Name *</label>
                     <input
+                      data-testid="tools-profile-name"
                       value={profileForm.name}
                       onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
                       className={inputClass}
@@ -319,6 +339,7 @@ export const ClubToolsPage = () => {
                   <div>
                     <label className="font-semibold text-stone-700 mb-1 block">Category *</label>
                     <select
+                      data-testid="tools-profile-category"
                       value={profileForm.category}
                       onChange={(e) => setProfileForm({ ...profileForm, category: e.target.value })}
                       className={inputClass}
@@ -335,6 +356,7 @@ export const ClubToolsPage = () => {
                 <div>
                   <label className="font-semibold text-stone-700 mb-1 block">Description *</label>
                   <textarea
+                    data-testid="tools-profile-description"
                     rows={3}
                     value={profileForm.description}
                     onChange={(e) => setProfileForm({ ...profileForm, description: e.target.value })}
@@ -347,6 +369,7 @@ export const ClubToolsPage = () => {
                   <div>
                     <label className="font-semibold text-stone-700 mb-1 block">Advisor Name *</label>
                     <input
+                      data-testid="tools-profile-advisor-name"
                       value={profileForm.advisor_name}
                       onChange={(e) => setProfileForm({ ...profileForm, advisor_name: e.target.value })}
                       className={inputClass}
@@ -356,6 +379,7 @@ export const ClubToolsPage = () => {
                   <div>
                     <label className="font-semibold text-stone-700 mb-1 block">Advisor Email</label>
                     <input
+                      data-testid="tools-profile-advisor-email"
                       type="email"
                       value={profileForm.advisor_email}
                       onChange={(e) => setProfileForm({ ...profileForm, advisor_email: e.target.value })}
@@ -365,6 +389,7 @@ export const ClubToolsPage = () => {
                   <div>
                     <label className="font-semibold text-stone-700 mb-1 block">Advisor Department</label>
                     <input
+                      data-testid="tools-profile-advisor-department"
                       value={profileForm.advisor_department}
                       onChange={(e) => setProfileForm({ ...profileForm, advisor_department: e.target.value })}
                       className={inputClass}
@@ -372,11 +397,12 @@ export const ClubToolsPage = () => {
                   </div>
                 </div>
 
-                <LogoPicker file={logoFile} onChange={setLogoFile} />
+                <LogoPicker file={logoFile} onChange={setLogoFile} testId="tools-profile-logo" />
 
-                {profileMsg.text && <Notice type={profileMsg.type}>{profileMsg.text}</Notice>}
+                {profileMsg.text && <Notice testId="tools-profile-msg" type={profileMsg.type}>{profileMsg.text}</Notice>}
 
                 <button
+                  data-testid="tools-profile-save"
                   type="submit"
                   disabled={savingProfile}
                   className="flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-800 text-white shadow-sm disabled:opacity-50"
@@ -394,8 +420,9 @@ export const ClubToolsPage = () => {
               <Megaphone className="w-4 h-4 text-amber-700" />
               Post an Announcement
             </h2>
-            <form onSubmit={postAnnouncement} className="space-y-3">
+            <form data-testid="tools-ann-form" onSubmit={postAnnouncement} className="space-y-3">
               <input
+                data-testid="tools-ann-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 maxLength={120}
@@ -404,6 +431,7 @@ export const ClubToolsPage = () => {
                 required
               />
               <textarea
+                data-testid="tools-ann-body"
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 maxLength={2000}
@@ -412,8 +440,9 @@ export const ClubToolsPage = () => {
                 className={inputClass}
                 required
               />
-              {postError && <Notice>{postError}</Notice>}
+              {postError && <Notice testId="tools-ann-error">{postError}</Notice>}
               <button
+                data-testid="tools-ann-submit"
                 type="submit"
                 disabled={posting || !title.trim() || !body.trim()}
                 className="px-5 py-2 rounded-xl text-xs font-bold bg-amber-700 hover:bg-amber-800 text-white shadow-sm disabled:opacity-50"
@@ -424,10 +453,10 @@ export const ClubToolsPage = () => {
 
             <div className="pt-3 border-t border-amber-100 space-y-2.5">
               {announcements.length === 0 ? (
-                <p className="text-center text-xs text-stone-500 py-4">No announcements posted yet.</p>
+                <p data-testid="tools-ann-empty" className="text-center text-xs text-stone-500 py-4">No announcements posted yet.</p>
               ) : (
                 announcements.map((a) => (
-                  <div key={a.id} className="p-3.5 rounded-xl border border-amber-200/70 bg-amber-50/30 flex items-start justify-between gap-3">
+                  <div key={a.id} data-testid={`tools-ann-${a.id}`} className="p-3.5 rounded-xl border border-amber-200/70 bg-amber-50/30 flex items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <h4 className="font-bold text-xs text-stone-900 font-serif">{a.title}</h4>
                       <p className="text-xs text-stone-700 whitespace-pre-line">{a.body}</p>
@@ -436,6 +465,7 @@ export const ClubToolsPage = () => {
                       </p>
                     </div>
                     <button
+                      data-testid={`tools-ann-delete-${a.id}`}
                       onClick={() => deleteAnnouncement(a.id)}
                       disabled={deletingAid === a.id}
                       className="p-1.5 rounded-lg text-orange-800 hover:bg-orange-100 shrink-0 disabled:opacity-50"
@@ -456,13 +486,13 @@ export const ClubToolsPage = () => {
               Members &amp; Presidency Handover ({members.length})
             </h2>
 
-            {membersError && <Notice>{membersError}</Notice>}
-            {memberNotice && <Notice type="ok">{memberNotice}</Notice>}
+            {membersError && <Notice testId="tools-members-error">{membersError}</Notice>}
+            {memberNotice && <Notice testId="tools-member-notice" type="ok">{memberNotice}</Notice>}
             {loading && <p className="text-xs text-stone-500">Loading...</p>}
 
             <ul className="divide-y divide-amber-100">
               {members.map((m) => (
-                <li key={m.user_id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                <li key={m.user_id} data-testid={`tools-member-${m.user_id}`} className="py-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-stone-900 truncate">
                       {m.name}
@@ -477,6 +507,7 @@ export const ClubToolsPage = () => {
                   {!m.is_president && (
                     <div className="flex items-center gap-2">
                       <button
+                        data-testid={`tools-member-transfer-${m.user_id}`}
                         onClick={() => transferPresidency(m)}
                         disabled={busyMemberId === m.user_id}
                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 disabled:opacity-50"
@@ -486,6 +517,7 @@ export const ClubToolsPage = () => {
                         <span>Make President</span>
                       </button>
                       <button
+                        data-testid={`tools-member-remove-${m.user_id}`}
                         onClick={() => removeMember(m)}
                         disabled={busyMemberId === m.user_id}
                         className="p-2 rounded-lg text-orange-800 hover:bg-orange-50 disabled:opacity-50"
@@ -512,7 +544,7 @@ export const ClubToolsPage = () => {
               </p>
             </div>
 
-            {deletionMsg.text && <Notice type={deletionMsg.type}>{deletionMsg.text}</Notice>}
+            {deletionMsg.text && <Notice testId="tools-del-msg" type={deletionMsg.type}>{deletionMsg.text}</Notice>}
 
             {deletionRequest && deletionRequest.status === "pending" ? (
               <div className="p-4 rounded-2xl bg-amber-100/70 border border-amber-300 space-y-3 text-xs text-amber-950">
@@ -528,6 +560,7 @@ export const ClubToolsPage = () => {
                   <strong>Submitted Reason:</strong> "{deletionRequest.reason}"
                 </p>
                 <button
+                  data-testid="tools-del-withdraw"
                   type="button"
                   onClick={cancelDeletionRequest}
                   disabled={deletionBusy}
@@ -540,7 +573,7 @@ export const ClubToolsPage = () => {
             ) : (
               <div className="space-y-3">
                 {deletionRequest && deletionRequest.status === "rejected" && (
-                  <div className="p-3 rounded-xl bg-white border border-orange-300 text-xs text-orange-950 space-y-1">
+                  <div data-testid="tools-del-rejected" className="p-3 rounded-xl bg-white border border-orange-300 text-xs text-orange-950 space-y-1">
                     <p className="font-bold">Your previous deletion request was declined by DSW.</p>
                     {deletionRequest.admin_comment && (
                       <p className="text-stone-700">
@@ -552,6 +585,7 @@ export const ClubToolsPage = () => {
 
                 <form onSubmit={submitDeletionRequest} className="space-y-3">
                   <textarea
+                    data-testid="tools-del-reason"
                     rows={3}
                     value={deletionReason}
                     onChange={(e) => setDeletionReason(e.target.value)}
@@ -560,6 +594,7 @@ export const ClubToolsPage = () => {
                     required
                   />
                   <button
+                    data-testid="tools-del-submit"
                     type="submit"
                     disabled={deletionBusy || deletionReason.trim().length < 5}
                     className="flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-orange-800 hover:bg-orange-900 text-white shadow-sm disabled:opacity-50"

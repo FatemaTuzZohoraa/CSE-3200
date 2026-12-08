@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, downloadFile, resolveAssetUrl } from "../lib/api";
-import { Crown, Building2, Users, AlertCircle, Calendar, Download, Megaphone } from "lucide-react";
+import { Crown, Building2, Users, AlertCircle, Calendar, Download, Megaphone, LayoutDashboard } from "lucide-react";
 
 /**
  * ManageClubsPage  ->  route: /manage-clubs
@@ -44,7 +44,7 @@ export const ManageClubsPage = () => {
   };
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="manage-clubs-page" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="border-b border-amber-200/60 pb-4">
         <h1 className="text-2xl font-extrabold text-stone-900 flex items-center space-x-2 font-serif">
           <Crown className="w-5 h-5 text-amber-700" />
@@ -104,6 +104,15 @@ export const ManageClubsPage = () => {
 
             <div className="space-y-2">
               <Link
+                to={`/clubs/${club.id}/dashboard`}
+                data-testid={`club-dashboard-link-${club.id}`}
+                className="flex items-center justify-center gap-1.5 w-full py-2 rounded-xl text-xs font-bold text-center bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100 transition-all"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5 text-amber-700" />
+                <span>Club Dashboard</span>
+              </Link>
+
+              <Link
                 to={`/clubs/${club.id}/applications`}
                 className="block w-full py-2 rounded-xl text-xs font-bold text-center bg-gradient-to-r from-amber-700 via-orange-700 to-amber-900 hover:from-amber-600 hover:to-orange-800 text-white shadow-md transition-all"
               >
@@ -130,6 +139,7 @@ export const ManageClubsPage = () => {
                 {["pdf", "csv"].map((format) => (
                   <button
                     key={format}
+                    data-testid={`members-export-${club.id}-${format}`}
                     onClick={() => downloadMembers(club, format)}
                     disabled={Boolean(downloading)}
                     className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-bold bg-white text-stone-700 border border-amber-200 hover:bg-amber-50 transition-all disabled:opacity-60"

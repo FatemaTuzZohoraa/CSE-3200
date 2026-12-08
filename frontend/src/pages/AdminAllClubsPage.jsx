@@ -55,7 +55,7 @@ export const AdminAllClubsPage = () => {
   const totalPages = Math.ceil(total / 20);
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="admin-all-clubs-page" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="border-b border-amber-200/60 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900 flex items-center gap-2 font-serif">
@@ -63,7 +63,7 @@ export const AdminAllClubsPage = () => {
           </h1>
           <p className="text-xs text-stone-500 mt-1">View every club submission regardless of status.</p>
         </div>
-        <button onClick={load} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-stone-700 border border-amber-200 rounded-xl text-xs font-semibold hover:bg-amber-50 transition-colors">
+        <button data-testid="admin-clubs-refresh" onClick={load} className="flex items-center gap-1.5 px-3 py-1.5 bg-white text-stone-700 border border-amber-200 rounded-xl text-xs font-semibold hover:bg-amber-50 transition-colors">
           <RefreshCw className="w-3.5 h-3.5 text-amber-700" /> Refresh
         </button>
       </div>
@@ -73,6 +73,7 @@ export const AdminAllClubsPage = () => {
         {STATUS_TABS.map(({ key, label }) => (
           <button
             key={key}
+            data-testid={`admin-clubs-tab-${key || "all"}`}
             onClick={() => handleTabChange(key)}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
               statusFilter === key
@@ -87,13 +88,13 @@ export const AdminAllClubsPage = () => {
       </div>
 
       {error && (
-        <div className="flex items-start gap-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+        <div data-testid="admin-clubs-error" className="flex items-start gap-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0 text-orange-700" /> {error}
         </div>
       )}
 
       {actionMsg && (
-        <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 text-xs">
+        <div data-testid="admin-clubs-message" className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-950 text-xs">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-amber-700" /> {actionMsg}
         </div>
       )}
@@ -104,7 +105,7 @@ export const AdminAllClubsPage = () => {
         ) : clubs.length === 0 ? (
           <p className="col-span-2 text-center text-sm text-stone-500 py-8">No clubs found.</p>
         ) : clubs.map((club) => (
-          <div key={club.id} className="glass-panel rounded-2xl bg-white p-4 flex items-start gap-3">
+          <div key={club.id} data-testid={`admin-clubs-item-${club.id}`} className="glass-panel rounded-2xl bg-white p-4 flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center overflow-hidden shrink-0">
               {club.logo_url ? (
                 <img src={resolveAssetUrl(club.logo_url)} alt={club.name} className="w-full h-full object-contain p-1" />
@@ -161,6 +162,7 @@ export const AdminAllClubsPage = () => {
                     className="flex flex-wrap items-center gap-1.5"
                   >
                     <input
+                      data-testid={`admin-assign-email-${club.id}`}
                       type="email"
                       required
                       value={assignEmail}
@@ -169,6 +171,7 @@ export const AdminAllClubsPage = () => {
                       className="flex-1 min-w-[180px] bg-amber-50/50 border border-amber-200 rounded-lg px-2.5 py-1 text-xs text-stone-800 focus:outline-none focus:border-amber-500"
                     />
                     <button
+                      data-testid={`admin-assign-submit-${club.id}`}
                       type="submit"
                       disabled={assignBusy}
                       className="px-2.5 py-1 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-bold disabled:opacity-50"
@@ -176,6 +179,7 @@ export const AdminAllClubsPage = () => {
                       {assignBusy ? "Saving..." : "Assign"}
                     </button>
                     <button
+                      data-testid={`admin-assign-cancel-${club.id}`}
                       type="button"
                       onClick={() => { setAssigningClubId(null); setAssignEmail(""); }}
                       className="px-2 py-1 text-[11px] text-stone-500 hover:text-stone-700"
@@ -185,6 +189,7 @@ export const AdminAllClubsPage = () => {
                   </form>
                 ) : (
                   <button
+                    data-testid={`admin-assign-open-${club.id}`}
                     type="button"
                     onClick={() => {
                       setAssigningClubId(club.id);

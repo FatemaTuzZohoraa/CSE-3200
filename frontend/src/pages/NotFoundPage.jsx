@@ -9,7 +9,7 @@ import { Compass } from "lucide-react";
  * instead of hitting a dead end.
  */
 export const NotFoundPage = () => (
-  <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
+  <main data-testid="not-found-page" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24">
     <div className="glass-panel rounded-3xl border-slate-200 bg-white p-12 text-center space-y-4">
       <div className="flex justify-center">
         <div className="w-16 h-16 rounded-2xl bg-pink-50 border border-pink-200 flex items-center justify-center">

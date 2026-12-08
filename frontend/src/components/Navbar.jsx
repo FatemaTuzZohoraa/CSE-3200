@@ -55,7 +55,7 @@ const ADMIN_ITEMS = [
   { to: "/admin/review", label: "Admin Review", Icon: CheckSquare },
   { to: "/admin/clubs", label: "All Clubs", Icon: Building2 },
   { to: "/admin/users", label: "Users & Roles", Icon: Users },
-  { to: "/dsw/verifications", label: "Achievement Review", Icon: Trophy }
+  { to: "/dsw/verifications", label: "Request Management", Icon: Trophy }
 ];
 
 const matches = (pathname, to) => (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`));
@@ -217,13 +217,14 @@ export const Navbar = () => {
           <div className="flex items-center space-x-2 sm:space-x-3">
             {user && (
               <button
+                data-testid="notification-bell"
                 onClick={() => setIsNotificationOpen(true)}
                 className="relative p-2 rounded-xl bg-white border border-amber-900/10 text-amber-900 hover:bg-amber-100/50 hover:text-fall-600 transition-all shadow-sm"
                 title="Notifications"
               >
                 <Bell className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-fall-600 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-sm">
+                  <span data-testid="notification-unread-count" className="absolute -top-1 -right-1 w-4 h-4 bg-fall-600 text-white text-[9px] font-black rounded-full flex items-center justify-center shadow-sm">
                     {unreadCount}
                   </span>
                 )}

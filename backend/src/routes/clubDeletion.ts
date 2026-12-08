@@ -2,7 +2,6 @@ import express, { Request, Response } from "express";
 import pool from "../db";
 import { authenticate, requireAdmin } from "../middleware/auth";
 import { notify, notifyMany } from "../realtime";
-import { removeLogo } from "../storage/logoStorage";
 
 const router = express.Router();
 
@@ -218,7 +217,8 @@ router.get("/admin/deletion-requests", authenticate, requireAdmin, async (req: R
 
 /**
  * POST /api/admin/deletion-requests/:reqId/approve
- * DSW approves club deletion — all dependent rows and the club are permanently removed.
+ * DSW approves club deletion. The club is DISSOLVED, not deleted: the row stays
+ * (status 'dissolved') so events, registrations and payments keep their history.
  */
 router.post("/admin/deletion-requests/:reqId/approve", authenticate, requireAdmin, async (req: Request, res: Response): Promise<any> => {
     const reqId = Number(req.params.reqId);
@@ -234,7 +234,7 @@ router.post("/admin/deletion-requests/:reqId/approve", authenticate, requireAdmi
         await client.query("BEGIN");
 
         const drResult = await client.query(
-            `SELECT dr.*, c.name AS club_name, c.logo_url
+            `SELECT dr.*, c.name AS club_name
              FROM club_deletion_requests dr
              JOIN clubs c ON c.id = dr.club_id
              WHERE dr.id = $1 AND dr.status = 'pending' FOR UPDATE`,
@@ -248,7 +248,7 @@ router.post("/admin/deletion-requests/:reqId/approve", authenticate, requireAdmi
         const dr = drResult.rows[0];
         const clubId = Number(dr.club_id);
 
-        // Collect all current members (including president) so we can notify them after commit
+        // Everyone to tell about the dissolution (members + the requester)
         const membersResult = await client.query(
             "SELECT user_id FROM club_members WHERE club_id = $1 AND left_at IS NULL",
             [clubId]
@@ -257,84 +257,119 @@ router.post("/admin/deletion-requests/:reqId/approve", authenticate, requireAdmi
             new Set([dr.requested_by, ...membersResult.rows.map((r: any) => r.user_id)])
         );
 
-        // 1. Events hosted solely by this club
-        const soloEventsResult = await client.query(
-            `SELECT ec.event_id
-             FROM event_clubs ec
-             WHERE ec.club_id = $1
-               AND NOT EXISTS (
-                   SELECT 1 FROM event_clubs other
-                   WHERE other.event_id = ec.event_id AND other.club_id <> $1
-               )`,
+        // 1. Mark the club dissolved FIRST, so every "is the host club active?" check below sees it.
+        await client.query(
+            "UPDATE clubs SET status = 'dissolved', dissolved_at = NOW() WHERE id = $1",
             [clubId]
         );
-        const soloEventIds = soloEventsResult.rows.map((r: any) => r.event_id);
 
-        if (soloEventIds.length > 0) {
+        // 2. Events where this club is the primary host AND another approved club co-hosts:
+        //    promote that co-host to primary. (Two steps: only one primary per event is allowed.)
+        const promotions = await client.query(
+            `SELECT ec.event_id,
+                    (SELECT o.club_id
+                       FROM event_clubs o JOIN clubs oc ON oc.id = o.club_id
+                      WHERE o.event_id = ec.event_id AND o.club_id <> $1 AND oc.status = 'approved'
+                      ORDER BY o.club_id LIMIT 1) AS new_primary
+             FROM event_clubs ec
+             WHERE ec.club_id = $1 AND ec.is_primary`,
+            [clubId]
+        );
+        for (const row of promotions.rows) {
+            if (row.new_primary === null) continue;
             await client.query(
-                `DELETE FROM payments
-                 WHERE registration_id IN (
-                     SELECT id FROM event_registrations WHERE event_id = ANY($1::bigint[])
-                 )`,
-                [soloEventIds]
+                "UPDATE event_clubs SET is_primary = FALSE WHERE event_id = $1 AND club_id = $2",
+                [row.event_id, clubId]
             );
-            await client.query("DELETE FROM event_registrations WHERE event_id = ANY($1::bigint[])", [soloEventIds]);
-            await client.query("DELETE FROM event_clubs WHERE event_id = ANY($1::bigint[])", [soloEventIds]);
-            await client.query("DELETE FROM events WHERE id = ANY($1::bigint[])", [soloEventIds]);
+            await client.query(
+                "UPDATE event_clubs SET is_primary = TRUE WHERE event_id = $1 AND club_id = $2",
+                [row.event_id, row.new_primary]
+            );
         }
 
-        // Remove any remaining co-host links
-        await client.query("DELETE FROM event_clubs WHERE club_id = $1", [clubId]);
-
-        // 2. Announcements & their notifications
-        await client.query(
-            `DELETE FROM notifications
-             WHERE announcement_id IN (SELECT id FROM announcements WHERE club_id = $1)`,
+        // 3. Events that now have NO approved host and have not ended yet are cancelled.
+        //    Ended events keep their status. Nothing is deleted.
+        const cancelled = await client.query(
+            `UPDATE events e
+             SET status = 'cancelled', cancellation_reason = 'club_dissolved'
+             WHERE e.status = 'published'
+               AND e.end_at > NOW()
+               AND EXISTS (SELECT 1 FROM event_clubs ec
+                            WHERE ec.event_id = e.id AND ec.club_id = $1)
+               AND NOT EXISTS (SELECT 1 FROM event_clubs ec
+                                JOIN clubs c ON c.id = ec.club_id
+                               WHERE ec.event_id = e.id AND ec.club_id <> $1 AND c.status = 'approved')
+             RETURNING e.id, e.title`,
             [clubId]
         );
-        await client.query("DELETE FROM announcements WHERE club_id = $1", [clubId]);
+        const cancelledIds = cancelled.rows.map((r: any) => r.id);
 
-        // 3. Achievements
-        await client.query("DELETE FROM achievements WHERE club_id = $1", [clubId]);
+        // Students who held a seat in a cancelled event (to notify after COMMIT)
+        let registrants: any[] = [];
+        if (cancelledIds.length > 0) {
+            const regResult = await client.query(
+                `SELECT event_id, user_id FROM event_registrations
+                 WHERE event_id = ANY($1::bigint[]) AND status IN ('pending_payment', 'registered')`,
+                [cancelledIds]
+            );
+            registrants = regResult.rows;
+        }
 
-        // 4. Membership applications & their payments
+        // 4. End the presidency with the SAME timestamp as dissolved_at.
+        //    That equality is how the former president keeps read-only access to the events.
         await client.query(
-            `DELETE FROM payments
-             WHERE membership_application_id IN (
-                 SELECT id FROM membership_applications WHERE club_id = $1
-             )`,
+            `UPDATE club_leaderships
+             SET ended_at = (SELECT dissolved_at FROM clubs WHERE id = $1)
+             WHERE club_id = $1 AND ended_at IS NULL`,
             [clubId]
         );
-        await client.query("DELETE FROM membership_applications WHERE club_id = $1", [clubId]);
 
-        // 5. Leaderships, members, history, deletion requests, and finally the club
-        await client.query("DELETE FROM club_leaderships WHERE club_id = $1", [clubId]);
-        await client.query("DELETE FROM club_members WHERE club_id = $1", [clubId]);
-        await client.query("DELETE FROM club_status_history WHERE club_id = $1", [clubId]);
-        await client.query("DELETE FROM club_deletion_requests WHERE club_id = $1", [clubId]);
-        await client.query("DELETE FROM clubs WHERE id = $1", [clubId]);
+        // 5. Everyone leaves the club (rows kept as history)
+        await client.query(
+            "UPDATE club_members SET left_at = NOW() WHERE club_id = $1 AND left_at IS NULL",
+            [clubId]
+        );
+
+        // 6. Close the request. This row is the audit trail of who dissolved the club and why.
+        await client.query(
+            `UPDATE club_deletion_requests
+             SET status = 'approved', admin_comment = $1, reviewed_by = $2, reviewed_at = NOW()
+             WHERE id = $3`,
+            [comment, adminId, reqId]
+        );
 
         await client.query("COMMIT");
 
-        if (dr.logo_url) {
-            void removeLogo(dr.logo_url);
-        }
-
         void notifyMany(notifyUserIds, {
             type: "club_deletion",
-            title: `Club Deleted: ${dr.club_name}`,
-            message: `"${dr.club_name}" has been permanently dissolved with DSW permission.${comment ? ` Note: ${comment}` : ""}`,
+            title: `Club Dissolved: ${dr.club_name}`,
+            message: `"${dr.club_name}" has been dissolved with DSW permission.${comment ? ` Note: ${comment}` : ""}`,
             link: "/clubs"
         });
 
+        for (const ev of cancelled.rows) {
+            const userIds = registrants
+                .filter((r: any) => String(r.event_id) === String(ev.id))
+                .map((r: any) => r.user_id);
+            if (userIds.length > 0) {
+                void notifyMany(userIds, {
+                    type: "club_event",
+                    title: `Event cancelled: ${ev.title}`,
+                    message: `"${ev.title}" has been cancelled because its organizing club has been dissolved.`,
+                    link: "/my-event-registrations"
+                });
+            }
+        }
+
         return res.json({
             success: true,
-            message: `"${dr.club_name}" has been permanently deleted with DSW approval.`
+            message: `"${dr.club_name}" has been dissolved with DSW approval. ${cancelled.rows.length} upcoming event(s) were cancelled.`,
+            events_cancelled: cancelled.rows.length
         });
     } catch (err) {
         await client.query("ROLLBACK");
         console.error("[ClubDeletion] approve error", err);
-        return res.status(500).json({ success: false, message: "Could not delete the club. Please try again." });
+        return res.status(500).json({ success: false, message: "Could not dissolve the club. Please try again." });
     } finally {
         client.release();
     }

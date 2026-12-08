@@ -36,7 +36,7 @@ export const MyApplicationsPage = () => {
   }, [load]);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <main data-testid="my-applications-page" className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-amber-200/60 pb-4">
         <div>
           <h1 className="text-2xl font-extrabold text-stone-900 flex items-center space-x-2 font-serif">
@@ -56,14 +56,14 @@ export const MyApplicationsPage = () => {
       </div>
 
       {flashMessage && (
-        <div className="flex items-start space-x-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 text-xs">
+        <div data-testid="my-applications-flash" className="flex items-start space-x-2 p-3 bg-amber-100/70 border border-amber-300 rounded-xl text-amber-950 text-xs">
           <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-amber-800" />
           <span>{flashMessage}</span>
         </div>
       )}
 
       {error && (
-        <div className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+        <div data-testid="my-applications-error" className="flex items-start space-x-2 p-3 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
           <span>{error}</span>
         </div>
@@ -84,7 +84,7 @@ export const MyApplicationsPage = () => {
 
       <div className="space-y-4">
         {applications.map((app) => (
-          <div key={app.id} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
+          <div key={app.id} data-testid={`application-row-${app.id}`} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
             <div className="flex items-start gap-3">
               <div className="w-12 h-12 rounded-xl bg-amber-50/50 border border-amber-200 flex items-center justify-center overflow-hidden shrink-0">
                 {app.club_logo_url ? (

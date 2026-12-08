@@ -14,7 +14,7 @@ const MAX_BYTES = 2 * 1024 * 1024; // 2 MB, same limit as the backend
  * The preview is wide and uses object-cover, the same way the club card banner
  * shows the image, so the preview matches the result.
  */
-export const LogoPicker = ({ file, onChange }) => {
+export const LogoPicker = ({ file, onChange, testId }) => {
   const inputRef = useRef(null);
   const [error, setError] = useState("");
   const [previewUrl, setPreviewUrl] = useState(null);
@@ -104,10 +104,11 @@ export const LogoPicker = ({ file, onChange }) => {
           accept="image/png,image/jpeg,image/webp"
           onChange={handleChange}
           className="hidden"
+          data-testid={testId ? `${testId}-input` : undefined}
         />
       </div>
 
-      {error && <p className="mt-2 text-[11px] text-red-600">{error}</p>}
+      {error && <p data-testid={testId ? `${testId}-error` : undefined} className="mt-2 text-[11px] text-red-600">{error}</p>}
     </div>
   );
 };
