@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { apiFetch } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useConfirm } from "../components/ConfirmDialog";
+import { StudentIdsInput } from "../components/StudentIdsInput";
 import {
   AlertCircle, ArrowLeft, CheckCircle2, Crown, Loader2,
   Plus, Shield, Trash2, Trophy, UserCheck, Users, XCircle,
@@ -108,10 +109,17 @@ export const ClubDashboardPage = () => {
   /* Achievement submission state */
   const [ach, setAch] = useState({
     title: "", description: "", achieved_on: "", proof_url: "",
-    competition: "", rank_label: "", level: "national", user_id: "",
+    competition: "", rank_label: "", level: "national",
   });
+  const [achStudents, setAchStudents] = useState([]);
   const [achMsg, setAchMsg] = useState(null);
   const [achLoading, setAchLoading] = useState(false);
+
+  /* Achievement deletion request state (president only) */
+  const [achDelTargetId, setAchDelTargetId] = useState(null);
+  const [achDelReason, setAchDelReason] = useState("");
+  const [achDelLoading, setAchDelLoading] = useState(false);
+  const [achDelMsg, setAchDelMsg] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -262,15 +270,18 @@ export const ClubDashboardPage = () => {
     setAchLoading(true);
     setAchMsg(null);
     try {
-      const payload = { ...ach };
-      if (!payload.user_id) delete payload.user_id;
+      const payload = {
+        ...ach,
+        user_ids: achStudents.map((s) => s.user_id),
+      };
       const res = await apiFetch(`/api/clubs/${id}/dashboard/achievements`, {
         method: "POST",
         body: JSON.stringify(payload),
       });
       setAchMsg({ type: "ok", text: res.message });
       setAch({ title: "", description: "", achieved_on: "", proof_url: "",
-                competition: "", rank_label: "", level: "national", user_id: "" });
+                competition: "", rank_label: "", level: "national" });
+      setAchStudents([]);
       await load();
     } catch (e) {
       setAchMsg({ type: "error", text: e?.message || "Failed to submit." });
@@ -637,18 +648,13 @@ export const ClubDashboardPage = () => {
             rows={3}
             className={inputClass}
           />
-          {/* Optional: link to a specific member */}
-          <select
-            data-testid="ach-club-member"
-            value={ach.user_id}
-            onChange={(e) => setAch({ ...ach, user_id: e.target.value })}
-            className={inputClass}
-          >
-            <option value="">— Associate with a member (optional) —</option>
-            {members.map((m) => (
-              <option key={m.user_id} value={m.user_id}>{m.name}</option>
-            ))}
-          </select>
+          {/* Link students by roll / EduMail or quick-pick from members */}
+          <StudentIdsInput
+            students={achStudents}
+            onChange={setAchStudents}
+            members={members}
+            testIdPrefix="ach-club-students"
+          />
           {achMsg && <Notice testId="ach-club-msg" type={achMsg.type}>{achMsg.text}</Notice>}
           <button data-testid="ach-club-submit" type="submit" disabled={achLoading} className={btnPrimary}>
             {achLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trophy className="w-3.5 h-3.5" />}
@@ -663,6 +669,8 @@ export const ClubDashboardPage = () => {
           <CheckCircle2 className="w-5 h-5 text-amber-700" />
           <h2 className="text-base font-serif font-bold text-stone-900">Submissions</h2>
         </div>
+
+        {achDelMsg && <Notice type={achDelMsg.type}>{achDelMsg.text}</Notice>}
 
         {achievements.length === 0 ? (
           <p data-testid="club-ach-empty" className="text-sm text-stone-400 py-4 text-center">No achievements submitted yet.</p>
@@ -684,12 +692,95 @@ export const ClubDashboardPage = () => {
                     <p className="text-xs text-stone-600">{a.competition}{a.rank_label ? ` — ${a.rank_label}` : ""}</p>
                   )}
                   <p className="text-xs text-stone-500 mt-0.5 line-clamp-2">{a.description}</p>
-                  {a.member_name && (
+                  {Array.isArray(a.linked_students) && a.linked_students.length > 0 ? (
+                    <p className="text-[11px] text-amber-800 mt-1">
+                      👤 {a.linked_students.map((s) => `${s.name} (${s.roll})`).join(", ")}
+                    </p>
+                  ) : a.member_name ? (
                     <p className="text-[11px] text-amber-700 mt-0.5">👤 {a.member_name}</p>
-                  )}
+                  ) : null}
                   {a.status === "rejected" && a.rejection_reason && (
                     <div className="mt-1.5 p-2 rounded-lg bg-orange-50 border border-orange-200 text-xs text-orange-900">
                       <span className="font-bold">Rejection reason:</span> {a.rejection_reason}
+                    </div>
+                  )}
+                  {a.deletion_request?.status === "pending" && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 p-2 rounded-lg bg-amber-100/70 border border-amber-300 text-xs text-amber-950">
+                      <span className="font-bold">Deletion requested (pending DSW approval):</span>
+                      <span>{a.deletion_request.reason}</span>
+                      {is_president && (
+                        <button
+                          type="button"
+                          disabled={achDelLoading}
+                          onClick={async () => {
+                            setAchDelLoading(true);
+                            setAchDelMsg(null);
+                            try {
+                              const res = await apiFetch(`/api/achievements/${a.id}/request-deletion`, { method: "DELETE" });
+                              setAchDelMsg({ type: "ok", text: res.message });
+                              await load();
+                            } catch (err) {
+                              setAchDelMsg({ type: "error", text: err?.message || "Could not withdraw." });
+                            } finally {
+                              setAchDelLoading(false);
+                            }
+                          }}
+                          className="ml-auto text-[11px] font-bold text-orange-700 hover:underline"
+                        >
+                          Withdraw
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {a.deletion_request?.status === "rejected" && a.deletion_request.admin_comment && (
+                    <div className="mt-1.5 p-2 rounded-lg bg-orange-50 border border-orange-200 text-xs text-orange-900">
+                      <span className="font-bold">Deletion request rejected by DSW:</span> {a.deletion_request.admin_comment}
+                    </div>
+                  )}
+                  {achDelTargetId === a.id && (
+                    <div className="mt-2 p-2.5 rounded-xl bg-white border border-amber-300 space-y-2">
+                      <textarea
+                        rows={2}
+                        value={achDelReason}
+                        onChange={(e) => setAchDelReason(e.target.value)}
+                        placeholder="Reason for deleting this achievement (sent to DSW)..."
+                        className={inputClass}
+                      />
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={achDelLoading || !achDelReason.trim()}
+                          onClick={async () => {
+                            setAchDelLoading(true);
+                            setAchDelMsg(null);
+                            try {
+                              const res = await apiFetch(`/api/achievements/${a.id}/request-deletion`, {
+                                method: "POST",
+                                body: JSON.stringify({ reason: achDelReason }),
+                              });
+                              setAchDelMsg({ type: "ok", text: res.message });
+                              setAchDelTargetId(null);
+                              setAchDelReason("");
+                              await load();
+                            } catch (err) {
+                              setAchDelMsg({ type: "error", text: err?.message || "Could not submit request." });
+                            } finally {
+                              setAchDelLoading(false);
+                            }
+                          }}
+                          className={btnDanger}
+                        >
+                          {achDelLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                          Submit Deletion Request
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setAchDelTargetId(null); setAchDelReason(""); }}
+                          className="text-xs text-stone-500 hover:text-stone-800 px-2 py-1"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -706,6 +797,16 @@ export const ClubDashboardPage = () => {
                     >
                       View proof ↗
                     </a>
+                  )}
+                  {is_president && a.deletion_request?.status !== "pending" && achDelTargetId !== a.id && (
+                    <button
+                      type="button"
+                      data-testid={`club-ach-req-del-${a.id}`}
+                      onClick={() => { setAchDelTargetId(a.id); setAchDelReason(""); setAchDelMsg(null); }}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold text-orange-700 hover:underline mt-0.5"
+                    >
+                      <Trash2 className="w-3 h-3" /> Request Delete
+                    </button>
                   )}
                 </div>
               </div>

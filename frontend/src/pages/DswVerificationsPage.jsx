@@ -174,12 +174,17 @@ const AchievementsSection = () => {
                 )}
                 <p className="text-xs text-stone-700">{a.description}</p>
 
-                {a.member_name && (
+                {Array.isArray(a.linked_students) && a.linked_students.length > 0 ? (
+                  <p className="text-xs text-stone-500">
+                    <span className="font-semibold">Students:</span>{" "}
+                    {a.linked_students.map((s) => `${s.name} (${s.roll} · ${s.email})`).join(", ")}
+                  </p>
+                ) : a.member_name ? (
                   <p className="text-xs text-stone-500">
                     <span className="font-semibold">Member:</span> {a.member_name}
                     {a.member_email ? ` (${a.member_email})` : ""}
                   </p>
-                )}
+                ) : null}
                 {a.submitted_by_name && (
                   <p className="text-xs text-stone-500">
                     <span className="font-semibold">Submitted by:</span> {a.submitted_by_name}
@@ -473,12 +478,215 @@ const DeletionRequestsSection = () => {
 };
 
 /* ══════════════════════════════════════════════════════════════════════ */
-/*  MAIN PAGE — two top-level sections via portal tabs                    */
+/*  SECTION 3 — Achievement Deletion Requests                             */
+/* ══════════════════════════════════════════════════════════════════════ */
+
+const AchievementDeletionsSection = () => {
+  const confirm = useConfirm();
+  const [tab, setTab] = useState("pending");
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionState, setActionState] = useState({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await apiFetch(`/api/dsw/achievement-deletion-requests?status=${tab}`);
+      setRequests(res.requests || []);
+    } catch (e) {
+      setError(e?.message || "Could not load achievement deletion requests.");
+    } finally {
+      setLoading(false);
+    }
+  }, [tab]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const patchState = (id, patch) =>
+    setActionState((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+
+  const handleApprove = async (reqItem) => {
+    const ok = await confirm({
+      title: "Approve achievement deletion",
+      message: `Approve deletion of "${reqItem.achievement_title}" (${reqItem.club_name})? This permanently removes the achievement.`,
+      confirmLabel: "Approve & Delete",
+      cancelLabel: "Cancel",
+      danger: true,
+    });
+    if (!ok) return;
+    patchState(reqItem.id, { loading: true, msg: null });
+    try {
+      const res = await apiFetch(`/api/dsw/achievement-deletion-requests/${reqItem.id}/approve`, { method: "POST" });
+      patchState(reqItem.id, { loading: false, msg: { type: "ok", text: res.message } });
+      if (tab === "pending") setTimeout(() => setRequests((p) => p.filter((x) => x.id !== reqItem.id)), 1500);
+    } catch (e) {
+      patchState(reqItem.id, { loading: false, msg: { type: "error", text: e?.message || "Failed to approve." } });
+    }
+  };
+
+  const handleReject = async (reqItem) => {
+    const reason = actionState[reqItem.id]?.reason || "";
+    if (!reason.trim()) {
+      patchState(reqItem.id, { msg: { type: "error", text: "Please enter a rejection reason." } });
+      return;
+    }
+    patchState(reqItem.id, { loading: true, msg: null });
+    try {
+      const res = await apiFetch(`/api/dsw/achievement-deletion-requests/${reqItem.id}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      patchState(reqItem.id, { loading: false, showReject: false, reason: "", msg: { type: "ok", text: res.message } });
+      if (tab === "pending") setTimeout(() => setRequests((p) => p.filter((x) => x.id !== reqItem.id)), 1500);
+    } catch (e) {
+      patchState(reqItem.id, { loading: false, msg: { type: "error", text: e?.message || "Failed to reject." } });
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex gap-1 p-1 bg-amber-50 border border-amber-200 rounded-xl w-fit">
+        {DEL_STATUS_TABS.map((t) => (
+          <button
+            key={t}
+            data-testid={`dsw-ach-del-tab-${t}`}
+            onClick={() => setTab(t)}
+            className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all capitalize ${
+              tab === t ? "bg-amber-700 text-white shadow" : "text-amber-800 hover:bg-amber-100"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-orange-100/70 border border-orange-300 text-orange-950 text-xs">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-amber-600" /></div>
+      ) : requests.length === 0 ? (
+        <div className="glass-panel rounded-2xl border-stone-200 bg-white p-10 text-center text-stone-400">
+          <Trash2 className="w-10 h-10 mx-auto mb-2 text-amber-200" />
+          <p className="text-sm">No {tab} achievement deletion requests.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {requests.map((r) => {
+            const st = actionState[r.id] || {};
+            return (
+              <div key={r.id} data-testid={`dsw-ach-del-${r.id}`} className="glass-panel rounded-2xl border-stone-200 bg-white p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-serif font-bold text-stone-900 text-base">{r.achievement_title}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border capitalize ${STATUS_STYLES[r.status] ?? ""}`}>
+                        {r.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-700 font-semibold">
+                      <Link to={`/clubs/${r.club_id}`} className="hover:underline">{r.club_name}</Link>
+                    </p>
+                  </div>
+                  <div className="text-right text-xs text-stone-400">
+                    <p>Requested: {new Date(r.created_at).toLocaleDateString()}</p>
+                    <p>By: {r.requested_by_name}</p>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-stone-700">
+                  <span className="font-bold text-stone-900">Reason:</span> {r.reason}
+                </div>
+
+                {r.status === "rejected" && r.admin_comment && (
+                  <div className="p-2 rounded-lg bg-orange-50 border border-orange-200 text-xs text-orange-900">
+                    <span className="font-bold">DSW comment:</span> {r.admin_comment}
+                  </div>
+                )}
+
+                {st.msg && (
+                  <div className={`p-2.5 rounded-xl text-xs border ${
+                    st.msg.type === "ok"
+                      ? "bg-amber-50 border-amber-300 text-amber-950"
+                      : "bg-orange-100/70 border-orange-300 text-orange-950"
+                  }`}>
+                    {st.msg.text}
+                  </div>
+                )}
+
+                {r.status === "pending" && (
+                  <div className="space-y-2 pt-1">
+                    {st.showReject && (
+                      <div className="space-y-2 p-3 rounded-xl bg-orange-50/60 border border-orange-200">
+                        <textarea
+                          rows={2}
+                          value={st.reason || ""}
+                          onChange={(e) => patchState(r.id, { reason: e.target.value })}
+                          placeholder="Reason for rejecting deletion..."
+                          className="w-full bg-white border border-orange-300 rounded-xl px-3 py-2 text-xs text-stone-800 focus:outline-none"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleReject(r)}
+                            disabled={st.loading}
+                            className={btnReject}
+                          >
+                            Confirm Reject
+                          </button>
+                          <button
+                            onClick={() => patchState(r.id, { showReject: false, reason: "" })}
+                            className="text-xs text-stone-500 hover:text-stone-800 px-2"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        data-testid={`dsw-ach-del-approve-${r.id}`}
+                        onClick={() => handleApprove(r)}
+                        disabled={st.loading}
+                        className="inline-flex items-center gap-1 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl px-3 py-1.5 transition-colors disabled:opacity-60"
+                      >
+                        <Trash2 className="w-3 h-3" /> Approve &amp; Delete
+                      </button>
+                      {!st.showReject && (
+                        <button
+                          data-testid={`dsw-ach-del-reject-${r.id}`}
+                          onClick={() => patchState(r.id, { showReject: true, msg: null })}
+                          disabled={st.loading}
+                          className={btnReject}
+                        >
+                          <XCircle className="w-3 h-3" /> Reject
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ══════════════════════════════════════════════════════════════════════ */
+/*  MAIN PAGE — top-level sections via portal tabs                        */
 /* ══════════════════════════════════════════════════════════════════════ */
 
 const PORTAL_TABS = [
-  { id: "achievements", label: "Achievement Verification", icon: Trophy },
-  { id: "deletions",    label: "Club Dissolution Requests", icon: Ban },
+  { id: "achievements",  label: "Achievement Verification", icon: Trophy },
+  { id: "ach_deletions", label: "Achievement Deletions",    icon: Trash2 },
+  { id: "deletions",     label: "Club Dissolution Requests", icon: Ban },
 ];
 
 export const DswVerificationsPage = () => {
@@ -518,8 +726,9 @@ export const DswVerificationsPage = () => {
       </div>
 
       {/* Section content */}
-      {portalTab === "achievements" && <AchievementsSection />}
-      {portalTab === "deletions"    && <DeletionRequestsSection />}
+      {portalTab === "achievements"  && <AchievementsSection />}
+      {portalTab === "ach_deletions" && <AchievementDeletionsSection />}
+      {portalTab === "deletions"     && <DeletionRequestsSection />}
     </main>
   );
 };

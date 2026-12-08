@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useConfirm } from './ConfirmDialog';
+import { StudentIdsInput } from './StudentIdsInput';
 import { Trophy, ExternalLink, Plus, Trash2, AlertCircle, Edit2, X } from 'lucide-react';
 
 const LEVELS = [
@@ -28,6 +29,7 @@ const EMPTY_FORM = {
 /** Form for presidents to add an achievement for a club they lead. */
 const AddAchievementForm = ({ ledClubs, onAdded }) => {
   const [form, setForm] = useState({ ...EMPTY_FORM, club_id: ledClubs[0]?.id ?? '' });
+  const [students, setStudents] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -39,8 +41,12 @@ const AddAchievementForm = ({ ledClubs, onAdded }) => {
     setError('');
 
     try {
-      await apiFetch('/api/achievements', { method: 'POST', body: JSON.stringify(form) });
+      await apiFetch('/api/achievements', {
+        method: 'POST',
+        body: JSON.stringify({ ...form, user_ids: students.map((s) => s.user_id) }),
+      });
       setForm({ ...EMPTY_FORM, club_id: form.club_id });
+      setStudents([]);
       onAdded();
     } catch (err) {
       setError(err.message);
@@ -78,6 +84,7 @@ const AddAchievementForm = ({ ledClubs, onAdded }) => {
       </div>
       <textarea data-testid="ach-description" value={form.description} onChange={set('description')} rows={3} placeholder="What happened?" className={inputClass} required />
       <input data-testid="ach-certificate-url" value={form.certificate_url} onChange={set('certificate_url')} placeholder="Certificate link (optional, https://...)" className={inputClass} />
+      <StudentIdsInput students={students} onChange={setStudents} testIdPrefix="ach-students" />
 
       {error && (
         <div data-testid="ach-add-error" className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
@@ -109,6 +116,7 @@ const EditAchievementModal = ({ achievement, onClose, onSaved }) => {
     level: achievement.level || "national",
     certificate_url: achievement.certificate_url || ""
   });
+  const [students, setStudents] = useState(achievement.linked_students || []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -122,7 +130,7 @@ const EditAchievementModal = ({ achievement, onClose, onSaved }) => {
     try {
       await apiFetch(`/api/achievements/${achievement.id}`, {
         method: "PATCH",
-        body: JSON.stringify(form)
+        body: JSON.stringify({ ...form, user_ids: students.map((s) => s.user_id) })
       });
       onSaved();
       onClose();
@@ -159,6 +167,7 @@ const EditAchievementModal = ({ achievement, onClose, onSaved }) => {
             <input data-testid="ach-edit-certificate-url" value={form.certificate_url} onChange={set("certificate_url")} placeholder="Certificate link" className={inputClass} />
           </div>
           <textarea data-testid="ach-edit-description" value={form.description} onChange={set("description")} rows={3} placeholder="Description" className={inputClass} required />
+          <StudentIdsInput students={students} onChange={setStudents} testIdPrefix="ach-edit-students" />
 
           {error && (
             <div data-testid="ach-edit-error" className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
@@ -192,6 +201,91 @@ const EditAchievementModal = ({ achievement, onClose, onSaved }) => {
   );
 };
 
+/** Modal for club president to request DSW approval to delete an achievement */
+const RequestDeletionModal = ({ achievement, onClose, onRequested }) => {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!reason.trim()) {
+      setError("Please provide a reason for deleting this achievement.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await apiFetch(`/api/achievements/${achievement.id}/request-deletion`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      onRequested();
+      onClose();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs">
+      <div data-testid="ach-delete-req-modal" className="relative w-full max-w-md bg-[#FAF5EF] border border-amber-300 rounded-3xl shadow-2xl p-6 space-y-4">
+        <div className="flex items-center justify-between border-b border-amber-200/80 pb-3">
+          <h3 className="font-bold text-stone-900 text-sm font-serif">Request Achievement Deletion</h3>
+          <button onClick={onClose} className="p-1 rounded-full text-stone-400 hover:text-stone-800">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <p className="text-xs text-stone-600">
+          Deleting <span className="font-bold text-stone-900">"{achievement.title}"</span> requires DSW approval.
+          Explain why this achievement should be removed:
+        </p>
+
+        <form onSubmit={submit} className="space-y-3">
+          <textarea
+            data-testid="ach-delete-req-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={3}
+            placeholder="Reason for deletion (e.g. duplicate entry, incorrect details)..."
+            className={inputClass}
+            required
+          />
+
+          {error && (
+            <div className="flex items-start space-x-2 p-2.5 bg-orange-100/70 border border-orange-300 rounded-xl text-orange-950 text-xs">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-orange-700" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2 border-t border-amber-200/60">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={busy}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-white text-stone-700 border border-amber-200 hover:bg-amber-50"
+            >
+              Cancel
+            </button>
+            <button
+              data-testid="ach-delete-req-submit"
+              type="submit"
+              disabled={busy}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white shadow-sm disabled:opacity-50"
+            >
+              {busy ? "Submitting..." : "Submit to DSW"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
 export const AchievementShowcase = () => {
   const { user } = useAuth();
   const confirm = useConfirm();
@@ -201,6 +295,7 @@ export const AchievementShowcase = () => {
   const [level, setLevel] = useState('all');
   const [ledClubs, setLedClubs] = useState([]);
   const [editingAchievement, setEditingAchievement] = useState(null);
+  const [deletingAchievement, setDeletingAchievement] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -229,17 +324,16 @@ export const AchievementShowcase = () => {
 
   const ledIds = new Set(ledClubs.map((c) => Number(c.id)));
 
-  const remove = async (a) => {
+  const withdrawDeletion = async (a) => {
     const ok = await confirm({
-      title: "Delete achievement",
-      message: `Delete "${a.title}"?`,
-      confirmLabel: "Delete achievement",
-      cancelLabel: "Cancel",
-      danger: true,
+      title: "Withdraw deletion request",
+      message: `Withdraw your pending deletion request for "${a.title}"?`,
+      confirmLabel: "Withdraw",
+      cancelLabel: "Keep request",
     });
     if (!ok) return;
     try {
-      await apiFetch(`/api/achievements/${a.id}`, { method: 'DELETE' });
+      await apiFetch(`/api/achievements/${a.id}/request-deletion`, { method: 'DELETE' });
       await load();
     } catch (err) {
       setError(err.message);
@@ -314,6 +408,19 @@ export const AchievementShowcase = () => {
               </div>
 
               <p className="text-xs text-stone-600 leading-relaxed">{ach.description}</p>
+              {Array.isArray(ach.linked_students) && ach.linked_students.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {ach.linked_students.map((s) => (
+                    <span
+                      key={s.user_id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] text-amber-900"
+                    >
+                      <span className="font-semibold">{s.name}</span>
+                      <span className="text-amber-700">({s.roll})</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-amber-100 flex justify-between items-center text-[11px] text-stone-500">
@@ -342,14 +449,25 @@ export const AchievementShowcase = () => {
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      data-testid={`achievement-delete-${ach.id}`}
-                      onClick={() => remove(ach)}
-                      className="text-orange-800 hover:bg-orange-50 p-1 rounded transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {ach.deletion_request?.status === 'pending' ? (
+                      <button
+                        data-testid={`achievement-withdraw-del-${ach.id}`}
+                        onClick={() => withdrawDeletion(ach)}
+                        className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold hover:bg-amber-200"
+                        title="Pending DSW deletion approval — click to withdraw"
+                      >
+                        Deletion Pending (Withdraw)
+                      </button>
+                    ) : (
+                      <button
+                        data-testid={`achievement-delete-${ach.id}`}
+                        onClick={() => setDeletingAchievement(ach)}
+                        className="text-orange-800 hover:bg-orange-50 p-1 rounded transition-colors"
+                        title="Request deletion (requires DSW approval)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 )}
               </span>
@@ -363,6 +481,14 @@ export const AchievementShowcase = () => {
           achievement={editingAchievement}
           onClose={() => setEditingAchievement(null)}
           onSaved={load}
+        />
+      )}
+
+      {deletingAchievement && (
+        <RequestDeletionModal
+          achievement={deletingAchievement}
+          onClose={() => setDeletingAchievement(null)}
+          onRequested={load}
         />
       )}
     </div>
