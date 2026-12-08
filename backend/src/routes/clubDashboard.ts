@@ -5,6 +5,13 @@ import {
     isClubAdmin, isPresidentOfClub, requireClubAdmin, CLUB_ADMIN_ROLES
 } from "../middleware/clubAuth";
 import { notify, notifyClubLeaders } from "../realtime";
+import {
+    DELETION_REQUEST_SQL,
+    LINKED_STUDENTS_SQL,
+    parseStudentIdentifiers,
+    resolveStudents,
+    syncAchievementStudents,
+} from "../utils/achievementStudents";
 
 const router = express.Router();
 
@@ -52,6 +59,10 @@ router.get("/my-achievements", authenticate, async (req: Request, res: Response)
              FROM achievements a
              JOIN clubs c ON c.id = a.club_id
              WHERE a.user_id = $1
+                OR EXISTS (
+                    SELECT 1 FROM achievement_students ast
+                    WHERE ast.achievement_id = a.id AND ast.user_id = $1
+                )
              ORDER BY a.achieved_on DESC, a.id DESC`,
             [userId]
         );
@@ -97,6 +108,8 @@ router.get("/:id/dashboard", authenticate, requireClubAdmin, async (req: Request
                         a.level, a.proof_url, a.certificate_url,
                         a.status, a.rejection_reason,
                         a.user_id, u.name AS member_name,
+                        ${LINKED_STUDENTS_SQL},
+                        ${DELETION_REQUEST_SQL},
                         to_char(a.submitted_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS submitted_at
                  FROM achievements a
                  LEFT JOIN users u ON u.id = a.user_id
@@ -312,16 +325,31 @@ router.post("/:id/dashboard/achievements", authenticate, requireClubAdmin, async
             }
         }
 
+        const identifiers = parseStudentIdentifiers(req.body?.student_identifiers);
+        const extraIds: number[] = Array.isArray(req.body?.user_ids)
+            ? req.body.user_ids.map(Number).filter(Number.isInteger)
+            : [];
+        if (optionalUserId !== null) extraIds.push(optionalUserId);
+
+        const { userIds, missing } = await resolveStudents(identifiers, extraIds);
+        if (missing.length > 0) {
+            return res.status(400).json({
+                success: false,
+                message: `No registered student found for: ${missing.join(", ")}`,
+            });
+        }
+
         const result = await pool.query(
             `INSERT INTO achievements
                 (club_id, user_id, title, competition, rank_label, description,
                  achieved_on, level, proof_url, status, created_by, submitted_at)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending',$10, NOW())
              RETURNING id`,
-            [clubId, optionalUserId, title, competition, rankLabel, description,
+            [clubId, userIds[0] ?? null, title, competition, rankLabel, description,
              achievedOn, level, proofUrl, req.user!.id]
         );
-        const id = result.rows[0].id;
+        const id = Number(result.rows[0].id);
+        await syncAchievementStudents(id, userIds);
 
         // Notify DSW admins
         const admins = await pool.query(`SELECT id FROM users WHERE role = 'admin'`);
